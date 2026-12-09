@@ -176,10 +176,10 @@ if docker exec smoke-app test -f /var/www/html/admin/peep_edifici.php; then
       echo "FAIL $code $path"; fail=1
     fi
   done
-  if grep -q 'Aree PEEP' <<<"$(curl -s -b "$jar" "$BASE/admin/dashboard.php")"; then
-    echo "OK   cruscotto PEEP in dashboard"
+  if grep -q 'segnalazioni' <<<"$(curl -s -b "$jar" "$BASE/admin/peep_edifici.php")"; then
+    echo "OK   pannello controlli in PEEP → Edifici"
   else
-    echo "FAIL cruscotto PEEP assente"; fail=1
+    echo "FAIL pannello controlli PEEP assente"; fail=1
   fi
   rm -f "$jar" smoke-admin.out
 else

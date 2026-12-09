@@ -377,3 +377,25 @@ function peepDuplicatiCatastali(): array
           ORDER BY foglio, particella'
     );
 }
+
+/**
+ * Tutti i controlli del modulo (pannello in PEEP → Edifici, conteggio in dashboard)
+ *
+ * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>}
+ */
+function peepControlli(DateTimeImmutable $data): array
+{
+    return [
+        'anomalie'    => peepAnomalie($data),
+        'duplicati'   => peepDuplicatiCatastali(),
+        'istat'       => peepIstatRiferimento(),
+        'senza_istat' => peepCompartiSenzaIstat(),
+    ];
+}
+
+/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>} $controlli */
+function peepNumeroSegnalazioni(array $controlli): int
+{
+    return count($controlli['anomalie']) + count($controlli['duplicati']) + count($controlli['senza_istat'])
+        + ($controlli['istat'] === null ? 1 : 0);
+}

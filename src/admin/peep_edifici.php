@@ -74,6 +74,8 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
 <?php peepSchede('peep_edifici.php'); ?>
 <?php peepAvviso($messaggio, $tipoMsg); ?>
 
+<?php if ($form === null) { peepPannelloControlli(peepControlli($oggi)); } ?>
+
 <?php if ($form !== null): ?>
   <div class="card mb-4">
     <div class="card-header"><?= ($form['id_edificio'] ?? null) ? '✏️ Modifica edificio #' . (int) $form['id_edificio'] : '➕ Nuovo edificio' ?></div>

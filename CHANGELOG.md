@@ -5,6 +5,12 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [Unreleased]
+
+### Correzioni
+
+- Modulo PEEP: le segnalazioni (edifici anomali, comparti senza coefficiente ISTAT, duplicati catastali) sono in cima a **PEEP → Edifici**, dove lavora l'ufficio; in Dashboard resta solo il numero di segnalazioni con il link.
+
 ## [v3.1.0] - 2026-12-09
 
 ### Impatto dell'aggiornamento
