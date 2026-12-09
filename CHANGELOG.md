@@ -5,6 +5,17 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [Unreleased]
+
+### Impatto dell'aggiornamento
+
+- Nessun impatto se `PEEP_ENABLED` non è impostato: calcolatore e `api_omi.php` danno gli stessi risultati.
+- Con `PEEP_ENABLED=true` (solo Montesilvano) vengono create le tabelle `peep_*`; i dati si caricano da Admin → Backup → Ripristino.
+
+### Novità
+
+- Modulo PEEP opzionale: `api_peep.php` per il simulatore di riscatto e affrancazione delle aree PEEP del sito, al posto del software su `servizi.comune.montesilvano.pe.it`. Rispetto al vecchio calcolo applica il coefficiente 0,5 del DM MEF 151/2020 art. 1 c. 3 per le convenzioni in diritto di superficie, non rende mai negativa l'affrancazione delle convenzioni scadute, non arrotonda gli oneri a metà calcolo e non addebita il riscatto ai comparti già in proprietà.
+
 ## [v2.6.0] - 2026-11-02
 
 ### Impatto dell'aggiornamento

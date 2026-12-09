@@ -274,3 +274,11 @@ Tutte con `requireAuth()`, `verifyCsrf()`, output con escape.
 - Formato di input del CSV ISTAT oltre ai tre campi.
 - Aggiornamento di README, `docs`/API reference, `publiccode.yml`,
   `CHANGELOG.md` (sezione per il tag), CLAUDE.md.
+
+## Note di implementazione (fase 1)
+
+- Schema solo a runtime (`peepSchema()`): nessun `initdb/02_peep.sql`, una sola definizione delle tabelle.
+- Abbattimento PEEP di default: nessuno (coefficiente 1), come risulta oggi dall'API in produzione.
+- Date in `Europe/Rome`, come il legacy (`strtotime`/`time()` sul server italiano).
+- Importi arrotondati con `peepArrotonda()` (pre-arrotondamento a 9 decimali): `round()` di PHP ≥ 8.4 sbaglia il mezzo centesimo (65,1 × 0,45 → 29,29).
+- Confronto con il legacy del 2026-12-09 (dati di produzione): 32 edifici, nessuna differenza oltre alle correzioni decise.

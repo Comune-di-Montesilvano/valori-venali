@@ -60,6 +60,7 @@ docker compose up -d
 | `APP_SECRET` | Chiave sessioni (≥ 32 char) | — |
 | `COMUNE_NOME` | Nome ente nell'header | `Comune di ...` |
 | `APP_PORT` | Porta HTTP esposta | `8080` |
+| `PEEP_ENABLED` | Modulo PEEP (`api_peep.php`), solo Montesilvano | `false` |
 
 > ⚠️ **Cambia sempre** `DB_PASS`, `APP_ADMIN_PASS` e `APP_SECRET` prima di andare in produzione.
 
@@ -129,6 +130,29 @@ Esempio: `/api_omi.php?foglio=10&destinazione=B1`
 ```
 
 `VALORE` = VMR (20% del valore OMI) × coeff. destinazione × coeff. abbattimento [− 5%]; `VALORE_RISCATTO` = `VALORE` × moltiplicatori configurati. Errori: `{"error": "..."}` (HTTP 400 se manca `foglio`); `0` se non ci sono valori OMI per la zona. Da v2.6.0 il valore OMI medio non è più arrotondato all'intero.
+
+### API PEEP (modulo opzionale)
+
+Con `PEEP_ENABLED=true` è attiva `GET /api_peep.php`, usata dal simulatore del sito istituzionale per il corrispettivo di **trasformazione del diritto di superficie** (L. 448/1998 art. 31 c. 48) e di **rimozione dei vincoli** (c. 49-bis, DM MEF 151/2020) sulle aree PEEP. Sostituisce `servizi…/api/peep.php` con lo stesso formato di risposta. Spenta: HTTP 404.
+
+| Chiamata | Risposta |
+|----------|----------|
+| `?action=fogli` | `[{"label": "8", "value": "8"}, …]` fogli con edifici PEEP |
+| `?action=particelle&foglio=8` | particelle del foglio, stesso formato |
+| `?action=calcolo&foglio=8&particella=998` (oppure `&id_edificio=N`) | array di un oggetto con il calcolo su 1000 millesimi |
+
+Campi principali di `calcolo`: `k_riscatto` e `k_affrancazione` (€ per millesimo: il simulatore li moltiplica per i millesimi del subalterno), `importo_diritti`, `diritto_superficie`, il dettaglio (`omi_semestre`, `valore_area_mq`, `quota_riscatto_lorda_base`, `quota_oneri_base`, `indice_istat`, `data_convenzione`, `riduzione_anni_residui`…) e gli oggetti `riscatto_su_1000_millesimi` / `affrancazione_su_1000_millesimi`. Errori: 404 `Edificio non trovato`, 400 `Azione non valida…`.
+
+Formula (`src/includes/peep.php`):
+
+```
+valore area   = valore venale €/mq (destinazione PEEP, PEEP_ID_DESTINAZIONE) × superficie area
+Cc.48         = valore area × 0,75 × 0,60 − oneri di concessione (lire/mq ÷ 1936,27) rivalutati ISTAT
+CRV           = Cc.48 × 0,5 × (durata − anni trascorsi) / durata      anni trascorsi ≤ durata
+CRVs          = CRV × 0,5   se diritto di superficie con durata 60-99 anni
+```
+
+Dati: tabelle `peep_comparti`, `peep_edifici`, `peep_indici_istat` (create all'avvio del modulo, incluse nel backup admin). Impostazioni: `PEEP_ID_DESTINAZIONE` (default 111), `PEEP_ID_ABBATTIMENTO` (default nessuno), `PEEP_IMPORTO_DIRITTI` (default 120).
 
 ## 🐳 Comandi Docker Utili
 
