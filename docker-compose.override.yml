@@ -1,9 +1,7 @@
 services:
   db:
-    # Development: build local custom DB image that embeds initdb scripts
-    build:
-      context: .
-      dockerfile: docker/db/Dockerfile
+    # Development: immagine del compose (fissata per digest, quindi niente
+    # build: "build tag cannot contain a digest") + initdb montato
     volumes:
       - db_data:/var/lib/mysql
       - ./initdb:/docker-entrypoint-initdb.d:ro
