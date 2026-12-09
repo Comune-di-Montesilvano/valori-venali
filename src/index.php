@@ -292,7 +292,7 @@ include __DIR__ . '/layout/header.php';
                 <div>
                   <div class="small opacity-75">Valore Venale Stimato</div>
                   <div class="fw-bold" style="font-size:2.4rem; letter-spacing:-.02em;">
-                    <?= htmlspecialchars(number_format($risultato['valore_totale'], 2, ',', '.')) ?> €
+                    <?= htmlspecialchars(formattaImporto($risultato['valore_totale'])) ?> €
                   </div>
                 </div>
             </div>
@@ -305,9 +305,9 @@ include __DIR__ . '/layout/header.php';
           <hr style="border-color:rgba(255,255,255,.3)">
           <div class="row g-2 small">
             <div class="col-6 opacity-75">Valore unitario</div>
-            <div class="col-6 text-end fw-semibold"><?= htmlspecialchars(number_format($risultato['valore_unitario'], 2, ',', '.')) ?> €/m²</div>
+            <div class="col-6 text-end fw-semibold"><?= htmlspecialchars(formattaImporto($risultato['valore_unitario'])) ?> €/m²</div>
             <div class="col-6 opacity-75">Superficie</div>
-            <div class="col-6 text-end fw-semibold"><?= htmlspecialchars(number_format($risultato['superficie'], 2, ',', '.')) ?> m²</div>
+            <div class="col-6 text-end fw-semibold"><?= htmlspecialchars(formattaImporto($risultato['superficie'])) ?> m²</div>
           </div>
         </div>
       </div>
@@ -340,11 +340,11 @@ include __DIR__ . '/layout/header.php';
               </tr>
               <tr>
                 <td class="text-muted ps-3">Valore OMI di riferimento</td>
-                <td class="fw-semibold text-end"><?= htmlspecialchars(number_format($risultato['valore_omi'], 2, ',', '.')) ?> €/m²</td>
+                <td class="fw-semibold text-end"><?= htmlspecialchars(formattaImporto($risultato['valore_omi'])) ?> €/m²</td>
               </tr>
               <tr>
                 <td class="text-muted ps-3">VMR (20% del Valore OMI)</td>
-                <td class="fw-semibold text-end"><?= htmlspecialchars(number_format($risultato['vmr'], 2, ',', '.')) ?> €/m²</td>
+                <td class="fw-semibold text-end"><?= htmlspecialchars(formattaImporto($risultato['vmr'])) ?> €/m²</td>
               </tr>
               <tr>
                 <td class="text-muted ps-3">Coefficiente destinazione (IDU)</td>
@@ -360,7 +360,7 @@ include __DIR__ . '/layout/header.php';
               <?php if ($risultato['oneri_adattamento']): ?>
                 <tr class="table-warning">
                   <td class="text-muted ps-3 font-italic">Oneri adattamento (-5%)</td>
-                  <td class="text-danger text-end fw-semibold">- <?= htmlspecialchars(number_format($risultato['sconto_oneri'], 2, ',', '.')) ?> €/m²</td>
+                  <td class="text-danger text-end fw-semibold">- <?= htmlspecialchars(formattaImporto($risultato['sconto_oneri'])) ?> €/m²</td>
                 </tr>
               <?php endif; ?>
             </tbody>
@@ -373,7 +373,7 @@ include __DIR__ . '/layout/header.php';
             × CA]
             <?= $risultato['oneri_adattamento'] ? ' - 5%' : '' ?>
             × Superfic. =
-            <strong><?= htmlspecialchars(number_format($risultato['valore_totale'], 2, ',', '.')) ?> €</strong>
+            <strong><?= htmlspecialchars(formattaImporto($risultato['valore_totale'])) ?> €</strong>
           </small>
         </div>
       </div>

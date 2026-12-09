@@ -87,7 +87,7 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 
 - `api_peep.php` = API del simulatore form.io del sito (riscatto/affrancazione aree PEEP), contratto identico al legacy `servizi…/api/peep.php` (chiavi testate in `tests/PeepTest.php`). Formula pura in `src/includes/peep.php`, DB e schema runtime (`peepSchema()`, tabelle `peep_*`) in `peep_db.php`; lettura OMI condivisa con `api_omi.php` in `omi_lookup.php`
 - Correzioni normative rispetto al legacy (CRVs DM 151/2020, ATC ≤ durata, niente arrotondamenti intermedi): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. Il ×0,75 è una scelta interpretativa in attesa dell'ufficio
-- Importi con `peepArrotonda()`, non `round()`: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29
+- Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
 - `.github/scripts/peep-confronto.php <legacy> <nuovo>`: confronto su tutti gli edifici, exit 1 su differenze non attese
 
 ## Database

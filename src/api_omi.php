@@ -95,8 +95,8 @@ $calcolo = calcolaValoreVenale($valore, $coefficiente_destinazione, $coefficient
 $abbattimento = (float) Settings::get('ABBATTIMENTO_VALORE', 1);
 $riduzione    = (float) Settings::get('PERCENTUALE_VALORE_VENALE', 1);
 
-$valore_finale   = round($calcolo['valore_unitario'], 2);
-$valore_riscatto = round(valoreRiscatto($calcolo['valore_unitario'], $abbattimento, $riduzione), 2);
+$valore_finale   = arrotondaImporto($calcolo['valore_unitario']);
+$valore_riscatto = arrotondaImporto(valoreRiscatto($calcolo['valore_unitario'], $abbattimento, $riduzione));
 
 echo json_encode([ // nosemgrep: php.lang.security.injection.echoed-request.echoed-request
     "PERIODO"                     => $dati_omi["Periodo"],

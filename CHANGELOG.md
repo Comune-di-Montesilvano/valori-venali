@@ -9,8 +9,12 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 
 ### Impatto dell'aggiornamento
 
-- Nessun impatto se `PEEP_ENABLED` non è impostato: calcolatore e `api_omi.php` danno gli stessi risultati.
+- Calcolatore e `api_omi.php`: gli importi che cadono esattamente sul mezzo centesimo ora sono arrotondati per eccesso, come nel calcolo decimale (es. 29,295 → 29,30; prima 29,29). Differenze di al massimo 0,01 €/m² sul valore unitario e di 0,01 € sul totale mostrato.
 - Con `PEEP_ENABLED=true` (solo Montesilvano) vengono create le tabelle `peep_*`; i dati si caricano da Admin → Backup → Ripristino.
+
+### Correzioni
+
+- Arrotondamento degli importi: da PHP 8.4 `round()` e `number_format()` lavorano sul valore binario e arrotondavano per difetto alcuni mezzi centesimi (65,1 × 0,45 = 29,29 invece di 29,30). Nuove funzioni `arrotondaImporto()` / `formattaImporto()` in `calcolo.php`.
 
 ### Novità
 
