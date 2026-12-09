@@ -69,25 +69,15 @@ switch ($azione) {
             $foglio !== null && $particella !== null => peepEdificioCatastale($foglio, $particella),
             default                                  => null,
         };
-        $comparto = $edificio === null ? null : peepComparto((int) $edificio['id_comparto']);
-        if ($edificio === null || $comparto === null) {
+        $calcolo = $edificio === null
+            ? null
+            : peepCalcolaEdificio($edificio, new DateTimeImmutable('now', new DateTimeZone('Europe/Rome')));
+        if ($calcolo === null) {
             peepRispondi(404, ['error' => 'Edificio non trovato']);
         }
 
-        $dataConvenzione = peepDataConvenzione($comparto['data_convenzione']);
-        $indiceIstat = $dataConvenzione === null
-            ? null
-            : peepIndiceIstat((int) $dataConvenzione->format('Y'), (int) $dataConvenzione->format('n'));
-
         // Array di un elemento: lo richiedono i select nascosti di form.io
-        peepRispondi(200, [peepRispostaCalcolo(
-            $edificio,
-            $comparto,
-            peepDatiOmi((int) $edificio['foglio']),
-            $indiceIstat,
-            peepImportoDiritti(),
-            new DateTimeImmutable('now', new DateTimeZone('Europe/Rome'))
-        )]);
+        peepRispondi(200, [$calcolo]);
 
     default:
         peepRispondi(400, ['error' => 'Azione non valida. Utilizzare action=fogli, action=particelle o action=calcolo']);

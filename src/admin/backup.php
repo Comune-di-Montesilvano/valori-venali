@@ -10,6 +10,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/upload_chunk.php';
 
 requireAuth();
 
@@ -103,12 +104,13 @@ $tipoMsg   = 'success';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ripristina'])) {
     verifyCsrf();
 
-    if (!isset($_FILES['backup_file']) || $_FILES['backup_file']['error'] !== UPLOAD_ERR_OK) {
-        $messaggio = 'Selezionare un file SQL valido.';
+    // File diretto o ricomposto dai pezzi (js/upload-chunk.js: proxy limitato a 1 MB)
+    $upload = uploadFile('backup_file');
+    if ($upload === null || $upload['errore'] !== null) {
+        $messaggio = htmlspecialchars($upload['errore'] ?? 'Selezionare un file SQL valido.');
         $tipoMsg   = 'danger';
     } else {
-        $tmpFile = $_FILES['backup_file']['tmp_name'];
-        $sql     = (string) file_get_contents($tmpFile);
+        $sql     = (string) file_get_contents($upload['path']);
 
         if (trim($sql) === '') {
             $messaggio = 'Il file SQL è vuoto.';
@@ -246,6 +248,7 @@ include __DIR__ . '/../layout/header.php';
         </div>
 
         <form method="post" enctype="multipart/form-data" action="<?= APP_URL ?>/admin/backup.php"
+              data-chunk-upload="<?= APP_URL ?>/admin/upload_chunk.php"
               onsubmit="return confirm('⚠️ Confermi il ripristino?\n\nI dati attuali verranno sovrascritti con il contenuto del file di backup.')">
           <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
 

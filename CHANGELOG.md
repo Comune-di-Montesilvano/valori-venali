@@ -5,6 +5,18 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.1.0] - 2026-12-09
+
+### Impatto dell'aggiornamento
+
+- Ripristino del backup, importazione OMI e coefficienti ISTAT accettano file più grandi del limite del reverse proxy (1 MB in produzione): il browser invia il file a pezzi da 512 KB. Senza JavaScript l'upload resta quello di prima.
+- Nessun impatto se `PEEP_ENABLED` non è impostato. Con il modulo attivo compaiono la voce di menu **PEEP**, la sezione dei parametri in Impostazioni e i controlli PEEP in Dashboard; nessuna modifica ai dati.
+
+### Novità
+
+- Gestione delle aree PEEP dall'area admin, al posto del vecchio `/peep`: comparti ed edifici (nuovo, modifica, eliminazione con validazione), coefficienti ISTAT (import CSV con anteprima e conferma, scarico nello stesso formato), parametri (destinazione, abbattimento, diritti di istruttoria).
+- Cruscotto in Dashboard: mese di riferimento ISTAT, edifici con corrispettivo nullo o fuori dalla soglia 1.000-6.000 € per 50 millesimi con la causa probabile, duplicati catastali. Gli edifici già verificati si escludono con il flag "forzato", come nel vecchio programma.
+
 ## [v3.0.0] - 2026-12-09
 
 ### Impatto dell'aggiornamento

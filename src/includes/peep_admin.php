@@ -1,0 +1,353 @@
+<?php
+/**
+ * Modulo PEEP, area admin: funzioni pure (soglie del cruscotto anomalie,
+ * parsing del CSV dei coefficienti ISTAT, validazione dei form). Niente DB:
+ * le scritture stanno in peep_db.php.
+ */
+
+require_once __DIR__ . '/calcolo.php';
+require_once __DIR__ . '/peep.php';
+
+/** Soglie del controllo di plausibilità del legacy (€ per 50 millesimi) */
+const PEEP_SOGLIA_MIN = 1000.0;
+const PEEP_SOGLIA_MAX = 6000.0;
+const PEEP_MILLESIMI_CONTROLLO = 50;
+
+/** Limiti delle colonne del DB: oltre, MariaDB rifiuta l'INSERT (pagina 500) */
+const PEEP_INT_MAX = 2147483647;
+const PEEP_LIRE_MAX = 999999999.99;
+
+const PEEP_ANNO_MIN = 1900;
+const PEEP_ANNO_MAX = 2100;
+
+/** Riscatto + affrancazione per 50 millesimi; l'affrancazione negativa non conta */
+function peepValoreControllo(float $kRiscatto, float $kAffrancazione): float
+{
+    return ($kRiscatto + max(0.0, $kAffrancazione)) * PEEP_MILLESIMI_CONTROLLO;
+}
+
+/** 'nullo' | 'sotto_soglia' | 'sopra_soglia', null se nella norma */
+function peepAnomalia(float $valoreControllo): ?string
+{
+    return match (true) {
+        $valoreControllo <= 0               => 'nullo',
+        $valoreControllo < PEEP_SOGLIA_MIN  => 'sotto_soglia',
+        $valoreControllo > PEEP_SOGLIA_MAX  => 'sopra_soglia',
+        default                             => null,
+    };
+}
+
+/** Numero decimale con virgola o punto ("5800,50"), null se non numerico */
+function peepNumero(mixed $valore): ?float
+{
+    if (!is_string($valore) && !is_int($valore) && !is_float($valore)) {
+        return null;
+    }
+    $testo = str_replace(',', '.', trim((string) $valore));
+
+    return preg_match('/^-?\d+(\.\d+)?$/', $testo) === 1 ? (float) $testo : null;
+}
+
+/** Intero senza decimali né segni spuri, null altrimenti */
+function peepIntero(mixed $valore): ?int
+{
+    if (!is_string($valore) && !is_int($valore)) {
+        return null;
+    }
+    $testo = trim((string) $valore);
+
+    if (preg_match('/^-?\d{1,18}$/', $testo) !== 1) {
+        return null; // anche le cifre oltre int64: (int) le satura senza errore
+    }
+
+    return (int) $testo;
+}
+
+/** Campo numerico facoltativo: vuoto = 0 */
+function peepVuotoZero(mixed $valore): mixed
+{
+    return is_string($valore) && trim($valore) === '' ? '0' : $valore;
+}
+
+/** Testo da POST (null se non stringa) */
+function peepTesto(mixed $valore): ?string
+{
+    return is_string($valore) ? trim($valore) : null;
+}
+
+/**
+ * Data `Y-m-d` esistente nel calendario e con anno plausibile. Vuota → null
+ * senza errore; non valida → false.
+ */
+function peepDataForm(mixed $valore): string|null|false
+{
+    $testo = peepTesto($valore);
+    if ($testo === null) {
+        return false;
+    }
+    if ($testo === '') {
+        return null;
+    }
+    $data = DateTimeImmutable::createFromFormat('!Y-m-d', $testo);
+    if ($data === false || $data->format('Y-m-d') !== $testo) {
+        return false;
+    }
+    $anno = (int) $data->format('Y');
+
+    return $anno >= PEEP_ANNO_MIN && $anno <= PEEP_ANNO_MAX ? $testo : false;
+}
+
+/**
+ * CSV dei coefficienti ISTAT: `anno;mese;coefficiente`, intestazione
+ * opzionale, decimale con virgola o punto. Con anche un solo errore non
+ * restituisce righe: l'import sostituisce tutta la tabella.
+ *
+ * @return array{righe: list<array{anno: int, mese: int, indice: float}>, errori: list<string>}
+ */
+function peepParseIstatCsv(string $csv): array
+{
+    $csv = preg_replace('/^\xEF\xBB\xBF/', '', $csv) ?? $csv;
+    $righe = [];
+    $errori = [];
+    $visti = [];
+    $riferimento = false;
+
+    foreach (preg_split('/\r\n|\r|\n/', $csv) ?: [] as $i => $linea) {
+        $numero = $i + 1;
+        if (trim($linea) === '') {
+            continue;
+        }
+        $campi = array_map('trim', explode(';', $linea));
+        if ($i === 0 && peepIntero($campi[0]) === null) {
+            continue; // intestazione
+        }
+        if (count($campi) !== 3) {
+            $errori[] = "Riga $numero: servono 3 colonne (anno;mese;coefficiente).";
+            continue;
+        }
+        $anno = peepIntero($campi[0]);
+        $mese = peepIntero($campi[1]);
+        $indice = peepNumero($campi[2]);
+        if ($anno === null || $anno < PEEP_ANNO_MIN || $anno > PEEP_ANNO_MAX) {
+            $errori[] = "Riga $numero: anno non valido.";
+            continue;
+        }
+        if ($mese === null || $mese < 1 || $mese > 12) {
+            $errori[] = "Riga $numero: mese non valido.";
+            continue;
+        }
+        if ($indice === null || $indice <= 0) {
+            $errori[] = "Riga $numero: coefficiente non valido.";
+            continue;
+        }
+        $chiave = sprintf('%04d-%02d', $anno, $mese);
+        if (isset($visti[$chiave])) {
+            $errori[] = "Riga $numero: $chiave già presente alla riga {$visti[$chiave]}.";
+            continue;
+        }
+        $visti[$chiave] = $numero;
+        $riferimento = $riferimento || abs($indice - 1.0) < 1e-9;
+        $righe[] = ['anno' => $anno, 'mese' => $mese, 'indice' => $indice];
+    }
+
+    if ($righe === [] && $errori === []) {
+        $errori[] = 'Il file non contiene nessuna riga di dati.';
+    } elseif ($errori === [] && !$riferimento) {
+        $errori[] = 'Manca il mese di riferimento (coefficiente 1).';
+    }
+
+    return ['righe' => $errori === [] ? $righe : [], 'errori' => $errori];
+}
+
+/**
+ * @param array<string, mixed> $post
+ * @return array{dati: array<string, mixed>, errori: list<string>}
+ */
+function peepValidaComparto(array $post): array
+{
+    $errori = [];
+    $dati = [];
+
+    foreach (['descrizione' => 250, 'lotto' => 250, 'ubicazione' => 250, 'costruttore' => 250,
+              'notaio' => 100, 'repertorio' => 100, 'raccolta' => 100] as $campo => $max) {
+        $testo = peepTesto($post[$campo] ?? '');
+        if ($testo === null || mb_strlen($testo) > $max) {
+            $errori[] = "Campo $campo non valido (massimo $max caratteri).";
+            $testo = '';
+        }
+        $dati[$campo] = $testo;
+    }
+    if ($dati['descrizione'] === '') {
+        $errori[] = 'La descrizione è obbligatoria.';
+    }
+
+    $data = peepDataForm($post['data_convenzione'] ?? '');
+    if ($data === false) {
+        $errori[] = 'Data della convenzione non valida (aaaa-mm-gg, anno dal 1900).';
+    }
+    $dati['data_convenzione'] = $data === false ? null : $data;
+
+    $superficie = peepIntero(peepVuotoZero($post['superficie'] ?? ''));
+    if ($superficie === null || $superficie < 0 || $superficie > PEEP_INT_MAX) {
+        $errori[] = 'Superficie del comparto non valida (mq interi).';
+    }
+    $dati['superficie'] = $superficie ?? 0;
+
+    $corrispettivo = peepNumero(peepVuotoZero($post['corrispettivo'] ?? ''));
+    if ($corrispettivo === null || $corrispettivo < 0 || $corrispettivo > PEEP_LIRE_MAX) {
+        $errori[] = 'Corrispettivo non valido (lire/mq).';
+    }
+    $dati['corrispettivo'] = $corrispettivo ?? 0.0;
+
+    $durata = peepIntero($post['durata'] ?? '');
+    if ($durata === null || $durata < 0 || $durata > 99) {
+        $errori[] = 'Durata della convenzione non valida (0-99 anni).';
+    }
+    $dati['durata'] = $durata ?? 0;
+
+    $riscatto = peepIntero($post['riscatto'] ?? '0');
+    if ($riscatto !== 0 && $riscatto !== 1) {
+        $errori[] = 'Regime non valido.';
+    }
+    $dati['riscatto'] = $riscatto === 1 ? 1 : 0;
+
+    return ['dati' => $dati, 'errori' => $errori];
+}
+
+/**
+ * @param array<string, mixed> $post
+ * @return array{dati: array<string, mixed>, errori: list<string>}
+ */
+function peepValidaEdificio(array $post): array
+{
+    $errori = [];
+    $dati = [];
+
+    foreach (['id_comparto' => 'Comparto', 'foglio' => 'Foglio', 'particella' => 'Particella',
+              'superficie_area' => 'Superficie dell\'area'] as $campo => $etichetta) {
+        $numero = peepIntero($post[$campo] ?? '');
+        if ($numero === null || $numero <= 0 || $numero > PEEP_INT_MAX) {
+            $errori[] = "$etichetta non valido (intero maggiore di zero).";
+        }
+        $dati[$campo] = $numero ?? 0;
+    }
+
+    foreach (['denominazione' => 50, 'protocollo' => 50, 'titoli_edilizi' => 65535] as $campo => $max) {
+        $testo = peepTesto($post[$campo] ?? '');
+        if ($testo === null || mb_strlen($testo) > $max) {
+            $errori[] = "Campo $campo non valido (massimo $max caratteri).";
+            $testo = '';
+        }
+        $dati[$campo] = $testo;
+    }
+
+    $data = peepDataForm($post['data_agibilita'] ?? '');
+    if ($data === false) {
+        $errori[] = 'Data di agibilità non valida (aaaa-mm-gg).';
+    }
+    $dati['data_agibilita'] = $data === false ? null : $data;
+
+    $dati['flag_k_riscatto_forzato'] = peepIntero($post['flag_k_riscatto_forzato'] ?? '0') === 1 ? 1 : 0;
+
+    return ['dati' => $dati, 'errori' => $errori];
+}
+
+/**
+ * Parametri PEEP da salvare in `settings`. Gli id devono esistere tra quelli
+ * offerti (0 = nessun abbattimento).
+ *
+ * @param array<string, mixed> $post
+ * @param list<int>            $idDestinazioni
+ * @param list<int>            $idAbbattimenti
+ * @return array{dati: array<string, string>, errori: list<string>}
+ */
+function peepValidaParametri(array $post, array $idDestinazioni, array $idAbbattimenti): array
+{
+    $errori = [];
+
+    $destinazione = peepIntero($post['destinazione'] ?? '');
+    if ($destinazione === null || !in_array($destinazione, $idDestinazioni, true)) {
+        $errori[] = 'Destinazione urbanistica non valida.';
+    }
+    $abbattimento = peepIntero($post['abbattimento'] ?? '');
+    if ($abbattimento === null || ($abbattimento !== 0 && !in_array($abbattimento, $idAbbattimenti, true))) {
+        $errori[] = 'Coefficiente di abbattimento non valido.';
+    }
+    $diritti = peepNumero($post['diritti'] ?? '');
+    if ($diritti === null || $diritti < 0) {
+        $errori[] = 'Diritti di istruttoria non validi (euro, maggiore o uguale a zero).';
+    }
+
+    return [
+        'dati' => $errori !== [] ? [] : [
+            'PEEP_ID_DESTINAZIONE' => (string) $destinazione,
+            'PEEP_ID_ABBATTIMENTO' => (string) $abbattimento,
+            'PEEP_IMPORTO_DIRITTI' => (string) $diritti,
+        ],
+        'errori' => $errori,
+    ];
+}
+
+/**
+ * Causa probabile di un'anomalia, dal calcolo dell'edificio (risposta
+ * `calcolo` dell'API, per 1000 millesimi). null = comparto inesistente.
+ *
+ * @param array<string, mixed>|null $calcolo
+ */
+function peepCausaAnomalia(string $tipo, ?array $calcolo): string
+{
+    if ($calcolo === null) {
+        return 'Il comparto dell\'edificio non esiste: scegliere un comparto valido.';
+    }
+    $valoreMq = (float) ($calcolo['valore_area_mq'] ?? 0);
+    if ($valoreMq <= 0) {
+        return 'Valore OMI dell\'area assente: controllare l\'abbinamento foglio → zona OMI e i valori della zona.';
+    }
+    $riscatto = is_array($calcolo['riscatto_su_1000_millesimi'] ?? null) ? $calcolo['riscatto_su_1000_millesimi'] : [];
+    $superficie = (int) ($calcolo['superficie_area'] ?? 0);
+    $lire = (float) ($riscatto['oneri_concessione_mq_lire'] ?? 0);
+
+    if ($tipo === 'nullo') {
+        $quotaNetta = (float) ($riscatto['quota_riscatto_lorda'] ?? 0) * PEEP_PERCENTUALE_VALORE_VENALE * PEEP_ABBATTIMENTO_VALORE;
+        $oneri = (float) ($riscatto['oneri_concessione_quota'] ?? 0);
+        if ($oneri >= $quotaNetta) {
+            return sprintf(
+                'Gli oneri rivalutati (%s €) superano il valore riconosciuto dell\'area (%s €): verificare il corrispettivo del comparto (%s lire/mq).',
+                formattaImporto($oneri),
+                formattaImporto($quotaNetta),
+                formattaImporto($lire, 0)
+            );
+        }
+
+        return 'Verificare la data e la durata della convenzione del comparto.';
+    }
+
+    return $tipo === 'sotto_soglia'
+        ? sprintf('Totale basso: verificare la superficie dell\'area (%d mq) e il corrispettivo (%s lire/mq).', $superficie, formattaImporto($lire, 0))
+        : sprintf('Totale alto: verificare la superficie dell\'area (%d mq), il valore OMI (%s €/mq) e la data della convenzione.', $superficie, formattaImporto($valoreMq));
+}
+
+/**
+ * Comparti il cui mese di convenzione non ha un coefficiente nelle righe
+ * indicate: per loro gli oneri non verrebbero rivalutati (coefficiente 1).
+ *
+ * @param list<array{anno: int, mese: int, indice: float}> $righe
+ * @param iterable<array<string, mixed>>                   $comparti con descrizione e data_convenzione
+ * @return list<string> "descrizione (mm/aaaa)"
+ */
+function peepMesiConvenzioneMancanti(array $righe, iterable $comparti): array
+{
+    $presenti = [];
+    foreach ($righe as $r) {
+        $presenti[sprintf('%04d-%02d', $r['anno'], $r['mese'])] = true;
+    }
+    $mancanti = [];
+    foreach ($comparti as $c) {
+        $data = peepDataConvenzione($c['data_convenzione'] ?? null);
+        if ($data !== null && !isset($presenti[$data->format('Y-m')])) {
+            $mancanti[] = sprintf('%s (%s)', (string) ($c['descrizione'] ?? ''), $data->format('m/Y'));
+        }
+    }
+
+    return $mancanti;
+}

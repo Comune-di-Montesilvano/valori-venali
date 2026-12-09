@@ -3,6 +3,9 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/settings.php';
+if (PEEP_ENABLED) {
+    require_once __DIR__ . '/../includes/peep_db.php';
+}
 
 requireAuth();
 
@@ -65,6 +68,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     
+    // Parametri del modulo PEEP
+    if (PEEP_ENABLED && isset($_POST['peep_parametri'])) {
+        $esito = peepValidaParametri(
+            $_POST,
+            array_map('intval', array_column(DB::query('SELECT id_destinazione FROM omi_destinazione_urbanistica'), 'id_destinazione')),
+            array_map('intval', array_column(DB::query('SELECT id_coefficiente FROM omi_abbattimenti'), 'id_coefficiente'))
+        );
+        if ($esito['errori'] === []) {
+            foreach ($esito['dati'] as $chiave => $valore) {
+                Settings::set($chiave, $valore);
+            }
+        } else {
+            $error = implode(' ', $esito['errori']);
+        }
+    }
+
     // Ricarica per vedere i cambiamenti
     if (!$error) {
         header('Location: ' . APP_URL . '/admin/impostazioni.php?success=1');
@@ -77,6 +96,15 @@ if (isset($_GET['success'])) {
 }
 
 $currentLogo = Settings::get('logo_path');
+$peepDestinazioni = $peepAbbattimenti = [];
+$peepDestinazione = $peepAbbattimento = $peepDiritti = '';
+if (PEEP_ENABLED) {
+    $peepDestinazioni = DB::query('SELECT id_destinazione, destinazione, coefficiente_destinazione FROM omi_destinazione_urbanistica ORDER BY destinazione');
+    $peepAbbattimenti = DB::query('SELECT id_coefficiente, descrizione, valore FROM omi_abbattimenti ORDER BY valore DESC');
+    $peepDestinazione = (string) Settings::get('PEEP_ID_DESTINAZIONE', PEEP_DEFAULT_ID_DESTINAZIONE);
+    $peepAbbattimento = (string) Settings::get('PEEP_ID_ABBATTIMENTO', PEEP_DEFAULT_ID_ABBATTIMENTO);
+    $peepDiritti = str_replace('.', ',', (string) arrotondaImporto(peepImportoDiritti())); // senza separatore delle migliaia: si rilegge
+}
 $currentFavicon = Settings::get('favicon_path');
 
 $isAdmin   = true;
@@ -183,5 +211,47 @@ include __DIR__ . '/../layout/header.php';
     </div>
   </div>
 </div>
+
+<?php if (PEEP_ENABLED): ?>
+<div class="row g-4 mt-1">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">🏘 Parametri aree PEEP</div>
+      <div class="card-body p-4">
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+          <div class="mb-3">
+            <label class="form-label fw-bold" for="peep_destinazione">Destinazione urbanistica per il valore dell'area</label>
+            <select class="form-select" id="peep_destinazione" name="destinazione">
+              <?php foreach ($peepDestinazioni as $d): ?>
+                <option value="<?= (int) $d['id_destinazione'] ?>" <?= (string) $d['id_destinazione'] === $peepDestinazione ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($d['destinazione']) ?> (coeff. <?= htmlspecialchars(formattaImporto((float) $d['coefficiente_destinazione'], 4)) ?>)
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold" for="peep_abbattimento">Coefficiente di abbattimento</label>
+            <select class="form-select" id="peep_abbattimento" name="abbattimento">
+              <option value="0" <?= $peepAbbattimento === '0' ? 'selected' : '' ?>>Nessuno (1)</option>
+              <?php foreach ($peepAbbattimenti as $a): ?>
+                <option value="<?= (int) $a['id_coefficiente'] ?>" <?= (string) $a['id_coefficiente'] === $peepAbbattimento ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($a['descrizione']) ?> (<?= htmlspecialchars(formattaImporto((float) $a['valore'], 4)) ?>)
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="mb-4">
+            <label class="form-label fw-bold" for="peep_diritti">Diritti di istruttoria (€)</label>
+            <input class="form-control" id="peep_diritti" name="diritti" inputmode="decimal" value="<?= htmlspecialchars($peepDiritti) ?>">
+            <div class="form-text">Aggiunti dal simulatore del sito al corrispettivo da versare</div>
+          </div>
+          <button type="submit" name="peep_parametri" value="1" class="btn btn-primary">Salva parametri PEEP</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php include __DIR__ . '/../layout/footer.php'; ?>

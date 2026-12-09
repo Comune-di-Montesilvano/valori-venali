@@ -152,7 +152,7 @@ CRV           = Cc.48 × 0,5 × (durata − anni trascorsi) / durata      anni t
 CRVs          = CRV × 0,5   se diritto di superficie con durata 60-99 anni
 ```
 
-Dati: tabelle `peep_comparti`, `peep_edifici`, `peep_indici_istat` (create all'avvio del modulo, incluse nel backup admin). Impostazioni: `PEEP_ID_DESTINAZIONE` (default 111), `PEEP_ID_ABBATTIMENTO` (default nessuno), `PEEP_IMPORTO_DIRITTI` (default 120).
+Dati: tabelle `peep_comparti`, `peep_edifici`, `peep_indici_istat` (create all'avvio del modulo, incluse nel backup admin), gestite da Admin → **PEEP** (comparti, edifici, import CSV dei coefficienti ISTAT `anno;mese;coefficiente`). La Dashboard segnala gli edifici con corrispettivo nullo o fuori soglia (1.000-6.000 € per 50 millesimi, esclusi quelli marcati "forzato") e i duplicati catastali. Impostazioni: `PEEP_ID_DESTINAZIONE` (default 111), `PEEP_ID_ABBATTIMENTO` (default nessuno), `PEEP_IMPORTO_DIRITTI` (default 120).
 
 ## 🐳 Comandi Docker Utili
 

@@ -70,7 +70,8 @@ src/                        # Apache DocumentRoot
     ├── parametri_omi.php    # Zone urbanistiche e coefficienti destinazione
     ├── coefficienti_abbattimento.php  # Coefficienti stato conservativo
     ├── fogli_omi.php        # Mapping fogli catastali → zone OMI
-    └── backup.php           # Export/backup database
+    ├── backup.php           # Export/backup database
+    └── peep_*.php           # Modulo PEEP: edifici, comparti, coefficienti ISTAT (peep_init.php = auth + 404 se spento)
 ```
 
 ## Formula di calcolo
@@ -89,6 +90,7 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 - Correzioni normative rispetto al legacy (CRVs DM 151/2020, ATC ≤ durata, niente arrotondamenti intermedi): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. Il ×0,75 è una scelta interpretativa in attesa dell'ufficio
 - Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
 - `.github/scripts/peep-confronto.php <legacy> <nuovo>`: confronto su tutti gli edifici, exit 1 su differenze non attese
+- Admin (fase 2): logica pura (soglie 1.000-6.000 € per 50 ‰, CSV ISTAT, validazione form, causa anomalia) in `peep_admin.php` + `tests/PeepAdminTest.php`; scritture in `peep_db.php`; il calcolo di un edificio è `peepCalcolaEdificio()` (API e cruscotto). Import ISTAT = anteprima in sessione con token monouso → sostituzione in transazione
 
 ## Database
 
@@ -99,6 +101,7 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 | `omi_destinazione_urbanistica` | Zone urbanistiche PRG + coefficienti destinazione |
 | `fogli_zone_omi` | Mapping fogli catastali → zone OMI |
 | `users` | Account admin con password bcrypt |
+| `peep_comparti` / `peep_edifici` / `peep_indici_istat` | Modulo PEEP (create a runtime solo con `PEEP_ENABLED`, `peepSchema()`) |
 
 Schema inizializzato automaticamente da `initdb/01_schema.sql`.
 
@@ -119,6 +122,7 @@ Le variabili critiche da impostare per ogni Comune:
 
 - Tutte le route admin protette da `requireAuth()` in `src/includes/auth.php`
 - CSRF token su tutti i form POST (`verifyCsrf()` all'inizio di ogni handler POST — `impostazioni.php` ne era privo fino al 2026-10)
+- Upload grandi (backup, CSV OMI/ISTAT): il proxy di produzione accetta richieste ≤ 1 MB → form con `data-chunk-upload`, `js/upload-chunk.js` invia pezzi da 512 KB a `admin/upload_chunk.php` (auth + CSRF, cartella in `/tmp` legata a sessione+id, max 25 MB), la pagina legge il file con `uploadFile()` (`includes/upload_chunk.php`), mai `$_FILES` diretto
 - Upload logo/favicon: estensione da allowlist + `getimagesize()`, mai l'estensione del client (prima: `logo.php` caricabile ed eseguibile). `/uploads` ha PHP spento (`conf-available/uploads.conf`), lo smoke test lo verifica
 - Runtime: immagine `USER www-data`, Apache resta su **80** (sysctl `net.ipv4.ip_unprivileged_port_start=0`, default Docker ≥ 20.10, dichiarato nel compose). Compose: `read_only`, `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp` `/var/run/apache2` `/var/lock/apache2`; DB con le 5 capability dell'entrypoint. Codice di proprietà root, scrivibile solo `uploads/`
 - **Il compose su master è quello di produzione**: Portainer lo scarica da git in automatico, mentre `:latest` cambia solo su tag/Dependabot. Ogni modifica al compose deve funzionare **sia con l'immagine `:latest` attuale sia con la prossima** (2026-10: porta 8080 + `cap_drop: ALL` su master con `:latest` ancora root/80 avrebbe rotto la produzione). Esempio: `cap_add: [SETUID, SETGID]` è servito sull'app finché `:latest` era v2.4.x (master Apache root), tolto dopo v2.5.0 (prima release `USER www-data`)
@@ -177,4 +181,4 @@ Lo schema DB è incluso nell'immagine `db` (non serve bind mount su `initdb/`).
 
 ## Versione
 
-Attuale: **3.0.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.
+Attuale: **3.1.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.

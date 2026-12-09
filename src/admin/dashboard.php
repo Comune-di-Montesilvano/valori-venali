@@ -5,6 +5,19 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireAuth();
 
+$peepAnomalie = $peepDuplicati = [];
+$peepIstat = null;
+$peepSenzaIstat = [];
+if (PEEP_ENABLED) {
+    require_once __DIR__ . '/../includes/peep_db.php';
+    peepSchema();
+    $peepOggi = new DateTimeImmutable('now', new DateTimeZone('Europe/Rome'));
+    $peepAnomalie = peepAnomalie($peepOggi);
+    $peepDuplicati = peepDuplicatiCatastali();
+    $peepIstat = peepIstatRiferimento();
+    $peepSenzaIstat = peepCompartiSenzaIstat();
+}
+
 $n_periodi     = DB::queryOne('SELECT COUNT(DISTINCT Periodo) as n FROM valori_omi')['n'] ?? 0;
 $n_zone        = DB::queryOne('SELECT COUNT(DISTINCT Zona) as n FROM valori_omi')['n'] ?? 0;
 $n_valori      = DB::queryOne('SELECT COUNT(*) as n FROM valori_omi')['n'] ?? 0;
@@ -139,6 +152,73 @@ include __DIR__ . '/../layout/header.php';
     </div>
   </div>
 </div>
+
+<?php if (PEEP_ENABLED): ?>
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>🏘 Aree PEEP – controlli</span>
+    <a class="btn btn-sm btn-outline-primary" href="<?= APP_URL ?>/admin/peep_edifici.php">Gestisci</a>
+  </div>
+  <div class="card-body">
+    <?php if ($peepIstat === null): ?>
+      <div class="alert alert-danger">Coefficienti ISTAT assenti o senza mese di riferimento (coefficiente 1).
+        <a href="<?= APP_URL ?>/admin/peep_istat.php">Importa</a></div>
+    <?php else: ?>
+      <p class="mb-3">Coefficienti ISTAT aggiornati a <strong><?= sprintf('%02d/%04d', $peepIstat['mese'], $peepIstat['anno']) ?></strong>.</p>
+    <?php endif; ?>
+
+    <?php if ($peepSenzaIstat): ?>
+      <div class="alert alert-warning">Comparti senza coefficiente ISTAT per il mese della convenzione (oneri non rivalutati):
+        <?= htmlspecialchars(implode(', ', $peepSenzaIstat)) ?>.</div>
+    <?php endif; ?>
+
+    <?php if (!$peepAnomalie && !$peepDuplicati): ?>
+      <div class="alert alert-success mb-0">Nessun edificio con corrispettivo anomalo e nessun duplicato catastale.</div>
+    <?php endif; ?>
+
+    <?php if ($peepAnomalie): ?>
+      <h3 class="h6 fw-bold">Edifici con corrispettivo anomalo (<?= count($peepAnomalie) ?>)</h3>
+      <p class="small text-muted">Riscatto + affrancazione per <?= PEEP_MILLESIMI_CONTROLLO ?> millesimi nullo, sotto
+        <?= formattaImporto(PEEP_SOGLIA_MIN) ?> € o sopra <?= formattaImporto(PEEP_SOGLIA_MAX) ?> €. Gli edifici verificati
+        si escludono spuntando "valore verificato (forzato)".</p>
+      <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Edificio</th><th>Comparto</th><th class="text-end">Fg/Part.</th><th class="text-end">Totale <?= PEEP_MILLESIMI_CONTROLLO ?> ‰</th><th>Causa probabile</th><th></th></tr></thead>
+          <tbody>
+            <?php foreach ($peepAnomalie as $a): $e = $a['edificio']; ?>
+              <tr class="<?= $a['tipo'] === 'nullo' ? 'table-danger' : 'table-warning' ?>">
+                <td><?= htmlspecialchars((string) $e['denominazione']) ?> <span class="text-muted small">#<?= (int) $e['id_edificio'] ?></span></td>
+                <td><?= htmlspecialchars((string) $e['comparto']) ?></td>
+                <td class="text-end"><?= (int) $e['foglio'] ?>/<?= (int) $e['particella'] ?></td>
+                <td class="text-end"><?= formattaImporto($a['valore']) ?> €</td>
+                <td class="small"><?= htmlspecialchars(peepCausaAnomalia($a['tipo'], $a['calcolo'])) ?></td>
+                <td class="text-nowrap">
+                  <a class="btn btn-sm btn-outline-primary" href="<?= APP_URL ?>/admin/peep_edifici.php?id=<?= (int) $e['id_edificio'] ?>">Edificio</a>
+                  <a class="btn btn-sm btn-outline-secondary" href="<?= APP_URL ?>/admin/peep_comparti.php?id=<?= (int) $e['id_comparto'] ?>">Comparto</a>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+
+    <?php if ($peepDuplicati): ?>
+      <h3 class="h6 fw-bold">Duplicati catastali (<?= count($peepDuplicati) ?>)</h3>
+      <p class="small text-muted">Stesso foglio e particella su più edifici: il simulatore usa il primo inserito.</p>
+      <ul class="mb-0">
+        <?php foreach ($peepDuplicati as $d): ?>
+          <li>Foglio <?= (int) $d['foglio'] ?>, particella <?= (int) $d['particella'] ?>:
+            <?php foreach (explode(',', (string) $d['edifici']) as $id): ?>
+              <a href="<?= APP_URL ?>/admin/peep_edifici.php?id=<?= (int) $id ?>">#<?= (int) $id ?></a>
+            <?php endforeach; ?>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+  </div>
+</div>
+<?php endif; ?>
 
 <div class="alert alert-light border">
   <strong>💡 Configurazione iniziale consigliata:</strong>

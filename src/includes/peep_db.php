@@ -12,6 +12,7 @@ require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/calcolo.php';
 require_once __DIR__ . '/omi_lookup.php';
 require_once __DIR__ . '/peep.php';
+require_once __DIR__ . '/peep_admin.php';
 
 /** Destinazione urbanistica "Aree PEEP (Concesse in diritto di superficie)" */
 const PEEP_DEFAULT_ID_DESTINAZIONE = 111;
@@ -159,4 +160,220 @@ function peepDatiOmi(int $foglio): ?array
 function peepImportoDiritti(): float
 {
     return parseSuperficie((string) Settings::get('PEEP_IMPORTO_DIRITTI', PEEP_DEFAULT_IMPORTO_DIRITTI));
+}
+
+/**
+ * Risposta `calcolo` dell'API per un edificio alla data indicata; null se il
+ * comparto non esiste. Usata da api_peep.php e dal cruscotto anomalie.
+ *
+ * @param array<string, mixed> $edificio
+ * @return array<string, mixed>|null
+ */
+function peepCalcolaEdificio(array $edificio, DateTimeImmutable $data): ?array
+{
+    $comparto = peepComparto((int) $edificio['id_comparto']);
+    if ($comparto === null) {
+        return null;
+    }
+
+    $dataConvenzione = peepDataConvenzione($comparto['data_convenzione']);
+    $indiceIstat = $dataConvenzione === null
+        ? null
+        : peepIndiceIstat((int) $dataConvenzione->format('Y'), (int) $dataConvenzione->format('n'));
+
+    return peepRispostaCalcolo(
+        $edificio,
+        $comparto,
+        peepDatiOmi((int) $edificio['foglio']),
+        $indiceIstat,
+        peepImportoDiritti(),
+        $data
+    );
+}
+
+// ── Admin: elenchi ───────────────────────────────────────────────────────
+
+/** @return list<array<string, mixed>> comparti con il numero di edifici */
+function peepComparti(): array
+{
+    return DB::query(
+        'SELECT c.*, COUNT(e.id_edificio) AS n_edifici
+           FROM peep_comparti c
+           LEFT JOIN peep_edifici e ON e.id_comparto = c.id_comparto
+          GROUP BY c.id_comparto
+          ORDER BY c.descrizione, c.id_comparto'
+    );
+}
+
+/** @return list<array<string, mixed>> edifici (di un comparto o tutti) con la descrizione del comparto */
+function peepEdifici(?int $idComparto = null): array
+{
+    $sql = 'SELECT e.*, c.descrizione AS comparto
+              FROM peep_edifici e
+              JOIN peep_comparti c ON c.id_comparto = e.id_comparto';
+
+    return $idComparto === null
+        ? DB::query("$sql ORDER BY e.foglio, e.particella, e.id_edificio")
+        : DB::query("$sql WHERE e.id_comparto = ? ORDER BY e.foglio, e.particella, e.id_edificio", [$idComparto]);
+}
+
+// ── Admin: scritture ─────────────────────────────────────────────────────
+
+const PEEP_CAMPI_COMPARTO = ['descrizione', 'lotto', 'ubicazione', 'costruttore', 'data_convenzione', 'notaio',
+    'repertorio', 'raccolta', 'superficie', 'corrispettivo', 'durata', 'riscatto'];
+const PEEP_CAMPI_EDIFICIO = ['id_comparto', 'denominazione', 'foglio', 'particella', 'superficie_area',
+    'data_agibilita', 'protocollo', 'titoli_edilizi', 'flag_k_riscatto_forzato'];
+
+/**
+ * INSERT (id null) o UPDATE dei soli campi ammessi; restituisce l'id.
+ *
+ * @param list<string>         $campi
+ * @param array<string, mixed> $dati  già validati (peepValida*)
+ */
+function peepSalva(string $tabella, string $chiave, array $campi, ?int $id, array $dati): int
+{
+    $valori = array_map(static fn (string $c): mixed => $dati[$c] ?? null, $campi);
+
+    if ($id === null) {
+        $colonne = implode(', ', array_map(static fn (string $c): string => "`$c`", $campi));
+        $segnaposto = implode(', ', array_fill(0, count($campi), '?'));
+        DB::execute("INSERT INTO `$tabella` ($colonne) VALUES ($segnaposto)", $valori);
+
+        return (int) DB::lastInsertId();
+    }
+
+    $assegnazioni = implode(', ', array_map(static fn (string $c): string => "`$c` = ?", $campi));
+    DB::execute("UPDATE `$tabella` SET $assegnazioni WHERE `$chiave` = ?", [...$valori, $id]);
+
+    return $id;
+}
+
+/** @param array<string, mixed> $dati */
+function peepSalvaComparto(?int $id, array $dati): int
+{
+    return peepSalva('peep_comparti', 'id_comparto', PEEP_CAMPI_COMPARTO, $id, $dati);
+}
+
+/** @param array<string, mixed> $dati */
+function peepSalvaEdificio(?int $id, array $dati): int
+{
+    return peepSalva('peep_edifici', 'id_edificio', PEEP_CAMPI_EDIFICIO, $id, $dati);
+}
+
+/** false se il comparto ha ancora edifici collegati */
+function peepEliminaComparto(int $id): bool
+{
+    $collegati = DB::queryOne('SELECT COUNT(*) AS n FROM peep_edifici WHERE id_comparto = ?', [$id]);
+    if ((int) ($collegati['n'] ?? 0) > 0) {
+        return false;
+    }
+    DB::execute('DELETE FROM peep_comparti WHERE id_comparto = ?', [$id]);
+
+    return true;
+}
+
+function peepEliminaEdificio(int $id): void
+{
+    DB::execute('DELETE FROM peep_edifici WHERE id_edificio = ?', [$id]);
+}
+
+// ── Admin: coefficienti ISTAT ────────────────────────────────────────────
+
+/** @return list<array<string, mixed>> più recenti prima */
+function peepIndiciIstat(int $limite = 24): array
+{
+    return DB::query('SELECT anno, mese, indice FROM peep_indici_istat ORDER BY anno DESC, mese DESC LIMIT ' . max(1, $limite));
+}
+
+function peepIndiciIstatTotale(): int
+{
+    return (int) (DB::queryOne('SELECT COUNT(*) AS n FROM peep_indici_istat')['n'] ?? 0);
+}
+
+/**
+ * Mese di riferimento dei coefficienti (riga = 1), null se manca
+ *
+ * @return array{anno: int, mese: int}|null
+ */
+function peepIstatRiferimento(): ?array
+{
+    $riga = DB::queryOne('SELECT anno, mese FROM peep_indici_istat WHERE indice = 1 ORDER BY anno DESC, mese DESC LIMIT 1');
+
+    return $riga === null ? null : ['anno' => (int) $riga['anno'], 'mese' => (int) $riga['mese']];
+}
+
+/**
+ * Sostituisce tutti i coefficienti in una transazione.
+ *
+ * @param list<array{anno: int, mese: int, indice: float}> $righe
+ */
+function peepSostituisciIstat(array $righe): void
+{
+    $pdo = DB::get();
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('DELETE FROM peep_indici_istat');
+        $stmt = $pdo->prepare('INSERT INTO peep_indici_istat (anno, mese, indice) VALUES (?, ?, ?)');
+        foreach ($righe as $r) {
+            $stmt->execute([$r['anno'], $r['mese'], $r['indice']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+// ── Admin: cruscotto anomalie ────────────────────────────────────────────
+
+/**
+ * Edifici non forzati con valore di controllo fuori soglia (come il legacy).
+ *
+ * @return list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>
+ */
+function peepAnomalie(DateTimeImmutable $data): array
+{
+    $anomalie = [];
+    foreach (peepEdifici() as $edificio) {
+        if ((int) $edificio['flag_k_riscatto_forzato'] === 1) {
+            continue;
+        }
+        $calcolo = peepCalcolaEdificio($edificio, $data);
+        $valore = $calcolo === null
+            ? 0.0
+            : peepValoreControllo((float) $calcolo['k_riscatto'], (float) $calcolo['k_affrancazione']);
+        $tipo = peepAnomalia($valore);
+        if ($tipo !== null) {
+            $anomalie[] = ['edificio' => $edificio, 'calcolo' => $calcolo, 'valore' => $valore, 'tipo' => $tipo];
+        }
+    }
+
+    return $anomalie;
+}
+
+/**
+ * Comparti senza coefficiente ISTAT per il mese della convenzione
+ *
+ * @return list<string>
+ */
+function peepCompartiSenzaIstat(): array
+{
+    $righe = array_map(
+        static fn (array $r): array => ['anno' => (int) $r['anno'], 'mese' => (int) $r['mese'], 'indice' => (float) $r['indice']],
+        DB::query('SELECT anno, mese, indice FROM peep_indici_istat')
+    );
+
+    return peepMesiConvenzioneMancanti($righe, peepComparti());
+}
+
+/** @return list<array<string, mixed>> foglio, particella, id degli edifici con gli stessi dati catastali */
+function peepDuplicatiCatastali(): array
+{
+    return DB::query(
+        'SELECT foglio, particella, GROUP_CONCAT(id_edificio ORDER BY id_edificio) AS edifici
+           FROM peep_edifici
+          GROUP BY foglio, particella
+         HAVING COUNT(*) > 1
+          ORDER BY foglio, particella'
+    );
 }

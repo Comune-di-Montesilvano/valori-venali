@@ -258,6 +258,12 @@ $canonicalUrl   = APP_URL . $_SERVER['REQUEST_URI'];
           <a class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'fogli_omi.php' ? 'active' : '' ?>"
              href="<?= APP_URL ?>/admin/fogli_omi.php">🗺 Fogli Catastali</a>
         </li>
+        <?php if (PEEP_ENABLED): ?>
+        <li class="nav-item">
+          <a class="nav-link <?= str_starts_with(basename($_SERVER['PHP_SELF']), 'peep_') ? 'active' : '' ?>"
+             href="<?= APP_URL ?>/admin/peep_edifici.php">🏘 PEEP</a>
+        </li>
+        <?php endif; ?>
         <li class="nav-item">
           <a class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'impostazioni.php' ? 'active' : '' ?>"
              href="<?= APP_URL ?>/admin/impostazioni.php">🛠 Impostazioni</a>
