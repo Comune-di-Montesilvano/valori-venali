@@ -5,6 +5,9 @@
  * le scritture stanno in peep_db.php.
  */
 
+require_once __DIR__ . '/calcolo.php';
+require_once __DIR__ . '/peep.php';
+
 /** Soglie del controllo di plausibilità del legacy (€ per 50 millesimi) */
 const PEEP_SOGLIA_MIN = 1000.0;
 const PEEP_SOGLIA_MAX = 6000.0;
@@ -233,4 +236,79 @@ function peepValidaEdificio(array $post): array
     $dati['flag_k_riscatto_forzato'] = peepIntero($post['flag_k_riscatto_forzato'] ?? '0') === 1 ? 1 : 0;
 
     return ['dati' => $dati, 'errori' => $errori];
+}
+
+/**
+ * Parametri PEEP da salvare in `settings`. Gli id devono esistere tra quelli
+ * offerti (0 = nessun abbattimento).
+ *
+ * @param array<string, mixed> $post
+ * @param list<int>            $idDestinazioni
+ * @param list<int>            $idAbbattimenti
+ * @return array{dati: array<string, string>, errori: list<string>}
+ */
+function peepValidaParametri(array $post, array $idDestinazioni, array $idAbbattimenti): array
+{
+    $errori = [];
+
+    $destinazione = peepIntero($post['destinazione'] ?? '');
+    if ($destinazione === null || !in_array($destinazione, $idDestinazioni, true)) {
+        $errori[] = 'Destinazione urbanistica non valida.';
+    }
+    $abbattimento = peepIntero($post['abbattimento'] ?? '');
+    if ($abbattimento === null || ($abbattimento !== 0 && !in_array($abbattimento, $idAbbattimenti, true))) {
+        $errori[] = 'Coefficiente di abbattimento non valido.';
+    }
+    $diritti = peepNumero($post['diritti'] ?? '');
+    if ($diritti === null || $diritti < 0) {
+        $errori[] = 'Diritti di istruttoria non validi (euro, maggiore o uguale a zero).';
+    }
+
+    return [
+        'dati' => $errori !== [] ? [] : [
+            'PEEP_ID_DESTINAZIONE' => (string) $destinazione,
+            'PEEP_ID_ABBATTIMENTO' => (string) $abbattimento,
+            'PEEP_IMPORTO_DIRITTI' => (string) $diritti,
+        ],
+        'errori' => $errori,
+    ];
+}
+
+/**
+ * Causa probabile di un'anomalia, dal calcolo dell'edificio (risposta
+ * `calcolo` dell'API, per 1000 millesimi). null = comparto inesistente.
+ *
+ * @param array<string, mixed>|null $calcolo
+ */
+function peepCausaAnomalia(string $tipo, ?array $calcolo): string
+{
+    if ($calcolo === null) {
+        return 'Il comparto dell\'edificio non esiste: scegliere un comparto valido.';
+    }
+    $valoreMq = (float) ($calcolo['valore_area_mq'] ?? 0);
+    if ($valoreMq <= 0) {
+        return 'Valore OMI dell\'area assente: controllare l\'abbinamento foglio → zona OMI e i valori della zona.';
+    }
+    $riscatto = is_array($calcolo['riscatto_su_1000_millesimi'] ?? null) ? $calcolo['riscatto_su_1000_millesimi'] : [];
+    $superficie = (int) ($calcolo['superficie_area'] ?? 0);
+    $lire = (float) ($riscatto['oneri_concessione_mq_lire'] ?? 0);
+
+    if ($tipo === 'nullo') {
+        $quotaNetta = (float) ($riscatto['quota_riscatto_lorda'] ?? 0) * PEEP_PERCENTUALE_VALORE_VENALE * PEEP_ABBATTIMENTO_VALORE;
+        $oneri = (float) ($riscatto['oneri_concessione_quota'] ?? 0);
+        if ($oneri >= $quotaNetta) {
+            return sprintf(
+                'Gli oneri rivalutati (%s €) superano il valore riconosciuto dell\'area (%s €): verificare il corrispettivo del comparto (%s lire/mq).',
+                formattaImporto($oneri),
+                formattaImporto($quotaNetta),
+                formattaImporto($lire, 0)
+            );
+        }
+
+        return 'Verificare la data e la durata della convenzione del comparto.';
+    }
+
+    return $tipo === 'sotto_soglia'
+        ? sprintf('Totale basso: verificare la superficie dell\'area (%d mq) e il corrispettivo (%s lire/mq).', $superficie, formattaImporto($lire, 0))
+        : sprintf('Totale alto: verificare la superficie dell\'area (%d mq), il valore OMI (%s €/mq) e la data della convenzione.', $superficie, formattaImporto($valoreMq));
 }

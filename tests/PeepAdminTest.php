@@ -196,4 +196,76 @@ final class PeepAdminTest extends TestCase
 
         self::assertNotEmpty($esito['errori']);
     }
+
+    // ── Parametri PEEP ──────────────────────────────────────────────────
+
+    public function testParametriValidi(): void
+    {
+        $esito = peepValidaParametri(
+            ['destinazione' => '111', 'abbattimento' => '0', 'diritti' => '120,50'],
+            [5, 111],
+            [1, 8]
+        );
+
+        self::assertSame([], $esito['errori']);
+        self::assertSame(['PEEP_ID_DESTINAZIONE' => '111', 'PEEP_ID_ABBATTIMENTO' => '0', 'PEEP_IMPORTO_DIRITTI' => '120.5'], $esito['dati']);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function parametriNonValidi(): array
+    {
+        return [
+            'destinazione inesistente' => ['destinazione', '999'],
+            'abbattimento inesistente' => ['abbattimento', '99'],
+            'diritti negativi'         => ['diritti', '-1'],
+            'diritti testo'            => ['diritti', 'abc'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('parametriNonValidi')]
+    public function testParametriNonValidi(string $campo, string $valore): void
+    {
+        $post = [$campo => $valore] + ['destinazione' => '111', 'abbattimento' => '8', 'diritti' => '120'];
+
+        self::assertNotEmpty(peepValidaParametri($post, [111], [8])['errori']);
+    }
+
+    // ── Causa probabile delle anomalie ──────────────────────────────────
+
+    /** @return array<string, mixed> calcolo dell'edificio 23 (PEEP n. 21), dati inventati coerenti */
+    private static function calcoloOneriAlti(): array
+    {
+        return [
+            'diritto_superficie' => 1, 'valore_area_mq' => 72.6, 'superficie_area' => 367,
+            'riscatto_su_1000_millesimi' => [
+                'quota_riscatto_lorda' => 26644.2, 'oneri_concessione_quota' => 22261.44,
+                'oneri_concessione_mq_lire' => 58000.0,
+            ],
+        ];
+    }
+
+    public function testCausaOneriSuperioriAlValore(): void
+    {
+        $causa = peepCausaAnomalia('nullo', self::calcoloOneriAlti());
+
+        self::assertStringContainsString('22.261,44', $causa);
+        self::assertStringContainsString('11.989,89', $causa);
+        self::assertStringContainsString('58.000', $causa);
+    }
+
+    public function testCausaComparto(): void
+    {
+        self::assertStringContainsString('comparto', peepCausaAnomalia('nullo', null));
+    }
+
+    public function testCausaOmiAssente(): void
+    {
+        self::assertStringContainsString('OMI', peepCausaAnomalia('nullo', ['valore_area_mq' => 0] + self::calcoloOneriAlti()));
+    }
+
+    public function testCausaSoglie(): void
+    {
+        self::assertStringContainsString('367 mq', peepCausaAnomalia('sotto_soglia', self::calcoloOneriAlti()));
+        self::assertStringContainsString('72,60', peepCausaAnomalia('sopra_soglia', self::calcoloOneriAlti()));
+    }
 }
