@@ -7,6 +7,7 @@ requireAuth();
 
 $peepAnomalie = $peepDuplicati = [];
 $peepIstat = null;
+$peepSenzaIstat = [];
 if (PEEP_ENABLED) {
     require_once __DIR__ . '/../includes/peep_db.php';
     peepSchema();
@@ -14,6 +15,7 @@ if (PEEP_ENABLED) {
     $peepAnomalie = peepAnomalie($peepOggi);
     $peepDuplicati = peepDuplicatiCatastali();
     $peepIstat = peepIstatRiferimento();
+    $peepSenzaIstat = peepCompartiSenzaIstat();
 }
 
 $n_periodi     = DB::queryOne('SELECT COUNT(DISTINCT Periodo) as n FROM valori_omi')['n'] ?? 0;
@@ -163,6 +165,11 @@ include __DIR__ . '/../layout/header.php';
         <a href="<?= APP_URL ?>/admin/peep_istat.php">Importa</a></div>
     <?php else: ?>
       <p class="mb-3">Coefficienti ISTAT aggiornati a <strong><?= sprintf('%02d/%04d', $peepIstat['mese'], $peepIstat['anno']) ?></strong>.</p>
+    <?php endif; ?>
+
+    <?php if ($peepSenzaIstat): ?>
+      <div class="alert alert-warning">Comparti senza coefficiente ISTAT per il mese della convenzione (oneri non rivalutati):
+        <?= htmlspecialchars(implode(', ', $peepSenzaIstat)) ?>.</div>
     <?php endif; ?>
 
     <?php if (!$peepAnomalie && !$peepDuplicati): ?>

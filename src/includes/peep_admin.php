@@ -13,6 +13,10 @@ const PEEP_SOGLIA_MIN = 1000.0;
 const PEEP_SOGLIA_MAX = 6000.0;
 const PEEP_MILLESIMI_CONTROLLO = 50;
 
+/** Limiti delle colonne del DB: oltre, MariaDB rifiuta l'INSERT (pagina 500) */
+const PEEP_INT_MAX = 2147483647;
+const PEEP_LIRE_MAX = 999999999.99;
+
 const PEEP_ANNO_MIN = 1900;
 const PEEP_ANNO_MAX = 2100;
 
@@ -52,7 +56,17 @@ function peepIntero(mixed $valore): ?int
     }
     $testo = trim((string) $valore);
 
-    return preg_match('/^-?\d+$/', $testo) === 1 ? (int) $testo : null;
+    if (preg_match('/^-?\d{1,18}$/', $testo) !== 1) {
+        return null; // anche le cifre oltre int64: (int) le satura senza errore
+    }
+
+    return (int) $testo;
+}
+
+/** Campo numerico facoltativo: vuoto = 0 */
+function peepVuotoZero(mixed $valore): mixed
+{
+    return is_string($valore) && trim($valore) === '' ? '0' : $valore;
 }
 
 /** Testo da POST (null se non stringa) */
@@ -173,14 +187,14 @@ function peepValidaComparto(array $post): array
     }
     $dati['data_convenzione'] = $data === false ? null : $data;
 
-    $superficie = peepIntero($post['superficie'] ?? '0');
-    if ($superficie === null || $superficie < 0) {
+    $superficie = peepIntero(peepVuotoZero($post['superficie'] ?? ''));
+    if ($superficie === null || $superficie < 0 || $superficie > PEEP_INT_MAX) {
         $errori[] = 'Superficie del comparto non valida (mq interi).';
     }
     $dati['superficie'] = $superficie ?? 0;
 
-    $corrispettivo = peepNumero($post['corrispettivo'] ?? '0');
-    if ($corrispettivo === null || $corrispettivo < 0) {
+    $corrispettivo = peepNumero(peepVuotoZero($post['corrispettivo'] ?? ''));
+    if ($corrispettivo === null || $corrispettivo < 0 || $corrispettivo > PEEP_LIRE_MAX) {
         $errori[] = 'Corrispettivo non valido (lire/mq).';
     }
     $dati['corrispettivo'] = $corrispettivo ?? 0.0;
@@ -212,7 +226,7 @@ function peepValidaEdificio(array $post): array
     foreach (['id_comparto' => 'Comparto', 'foglio' => 'Foglio', 'particella' => 'Particella',
               'superficie_area' => 'Superficie dell\'area'] as $campo => $etichetta) {
         $numero = peepIntero($post[$campo] ?? '');
-        if ($numero === null || $numero <= 0) {
+        if ($numero === null || $numero <= 0 || $numero > PEEP_INT_MAX) {
             $errori[] = "$etichetta non valido (intero maggiore di zero).";
         }
         $dati[$campo] = $numero ?? 0;
@@ -311,4 +325,29 @@ function peepCausaAnomalia(string $tipo, ?array $calcolo): string
     return $tipo === 'sotto_soglia'
         ? sprintf('Totale basso: verificare la superficie dell\'area (%d mq) e il corrispettivo (%s lire/mq).', $superficie, formattaImporto($lire, 0))
         : sprintf('Totale alto: verificare la superficie dell\'area (%d mq), il valore OMI (%s €/mq) e la data della convenzione.', $superficie, formattaImporto($valoreMq));
+}
+
+/**
+ * Comparti il cui mese di convenzione non ha un coefficiente nelle righe
+ * indicate: per loro gli oneri non verrebbero rivalutati (coefficiente 1).
+ *
+ * @param list<array{anno: int, mese: int, indice: float}> $righe
+ * @param iterable<array<string, mixed>>                   $comparti con descrizione e data_convenzione
+ * @return list<string> "descrizione (mm/aaaa)"
+ */
+function peepMesiConvenzioneMancanti(array $righe, iterable $comparti): array
+{
+    $presenti = [];
+    foreach ($righe as $r) {
+        $presenti[sprintf('%04d-%02d', $r['anno'], $r['mese'])] = true;
+    }
+    $mancanti = [];
+    foreach ($comparti as $c) {
+        $data = peepDataConvenzione($c['data_convenzione'] ?? null);
+        if ($data !== null && !isset($presenti[$data->format('Y-m')])) {
+            $mancanti[] = sprintf('%s (%s)', (string) ($c['descrizione'] ?? ''), $data->format('m/Y'));
+        }
+    }
+
+    return $mancanti;
 }

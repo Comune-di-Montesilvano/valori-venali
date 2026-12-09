@@ -268,4 +268,36 @@ final class PeepAdminTest extends TestCase
         self::assertStringContainsString('367 mq', peepCausaAnomalia('sotto_soglia', self::calcoloOneriAlti()));
         self::assertStringContainsString('72,60', peepCausaAnomalia('sopra_soglia', self::calcoloOneriAlti()));
     }
+
+    // ── Fix revisione finale ────────────────────────────────────────────
+
+    public function testMesiConvenzioneMancantiNelCsv(): void
+    {
+        $righe = [['anno' => 2020, 'mese' => 1, 'indice' => 1.2], ['anno' => 2026, 'mese' => 10, 'indice' => 1.0]];
+        $comparti = [
+            ['descrizione' => 'PEEP n. 19', 'data_convenzione' => '1994-12-06'],
+            ['descrizione' => 'PEEP n. 5', 'data_convenzione' => '2020-01-15'],
+            ['descrizione' => 'Senza data', 'data_convenzione' => null],
+        ];
+
+        self::assertSame(['PEEP n. 19 (12/1994)'], peepMesiConvenzioneMancanti($righe, $comparti));
+    }
+
+    public function testCompartoSuperficieECorrispettivoVuotiValgonoZero(): void
+    {
+        $esito = peepValidaComparto(['superficie' => '', 'corrispettivo' => ''] + self::compartoValido());
+
+        self::assertSame([], $esito['errori']);
+        self::assertSame(0, $esito['dati']['superficie']);
+        self::assertSame(0.0, $esito['dati']['corrispettivo']);
+    }
+
+    public function testNumeriOltreIlLimiteDelDbRifiutati(): void
+    {
+        self::assertNotEmpty(peepValidaEdificio(['foglio' => '99999999999'] + self::edificioValido())['errori']);
+        self::assertNotEmpty(peepValidaEdificio(['superficie_area' => '2147483648'] + self::edificioValido())['errori']);
+        self::assertNotEmpty(peepValidaComparto(['superficie' => '99999999999999999999999'] + self::compartoValido())['errori']);
+        self::assertNotEmpty(peepValidaComparto(['corrispettivo' => '1' . str_repeat('0', 20)] + self::compartoValido())['errori']);
+        self::assertSame([], peepValidaEdificio(['foglio' => '2147483647'] + self::edificioValido())['errori']);
+    }
 }

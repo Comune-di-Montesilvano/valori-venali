@@ -351,6 +351,21 @@ function peepAnomalie(DateTimeImmutable $data): array
     return $anomalie;
 }
 
+/**
+ * Comparti senza coefficiente ISTAT per il mese della convenzione
+ *
+ * @return list<string>
+ */
+function peepCompartiSenzaIstat(): array
+{
+    $righe = array_map(
+        static fn (array $r): array => ['anno' => (int) $r['anno'], 'mese' => (int) $r['mese'], 'indice' => (float) $r['indice']],
+        DB::query('SELECT anno, mese, indice FROM peep_indici_istat')
+    );
+
+    return peepMesiConvenzioneMancanti($righe, peepComparti());
+}
+
 /** @return list<array<string, mixed>> foglio, particella, id degli edifici con gli stessi dati catastali */
 function peepDuplicatiCatastali(): array
 {

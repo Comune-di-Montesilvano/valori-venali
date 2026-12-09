@@ -13,6 +13,7 @@ $pagina = APP_URL . '/admin/peep_istat.php';
 $messaggio = null;
 $tipoMsg = 'success';
 $errori = [];
+$riproponi = false; // anteprima da rimostrare (manca la conferma dei mesi scoperti)
 
 // Scarico dei coefficienti attuali nello stesso formato dell'import
 if (isset($_GET['esporta'])) {
@@ -37,6 +38,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             /** @var list<array{anno: int, mese: int, indice: float}> $righe */
             $righe = $anteprima['righe'];
+        }
+        if (isset($righe) && ($anteprima['mancanti'] ?? []) !== [] && !isset($_POST['conferma_mancanti'])) {
+            $messaggio = 'Il file non copre i mesi di convenzione di alcuni comparti: spunta la conferma per procedere comunque.';
+            $tipoMsg = 'danger';
+            $riproponi = true;
+            unset($righe);
+        }
+        if (isset($righe)) {
             peepSostituisciIstat($righe);
             unset($_SESSION['peep_istat']);
             header('Location: ' . $pagina . '?importati=' . count($righe));
@@ -54,7 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $esito = peepParseIstatCsv((string) file_get_contents($file['tmp_name']));
             $errori = $esito['errori'];
             if ($errori === []) {
-                $_SESSION['peep_istat'] = ['token' => bin2hex(random_bytes(16)), 'righe' => $esito['righe']];
+                $_SESSION['peep_istat'] = [
+                    'token'    => bin2hex(random_bytes(16)),
+                    'righe'    => $esito['righe'],
+                    'mancanti' => peepMesiConvenzioneMancanti($esito['righe'], peepComparti()),
+                ];
             }
         }
     }
@@ -64,7 +77,7 @@ if (isset($_GET['importati'])) {
     $messaggio = 'Coefficienti sostituiti: ' . (int) $_GET['importati'] . ' righe.';
 }
 
-$anteprima = $_SERVER['REQUEST_METHOD'] === 'POST' && $errori === [] && isset($_SESSION['peep_istat']['righe'])
+$anteprima = $_SERVER['REQUEST_METHOD'] === 'POST' && ($riproponi || (!isset($_POST['conferma']) && $errori === [])) && isset($_SESSION['peep_istat']['righe'])
     ? $_SESSION['peep_istat']
     : null;
 $riferimento = peepIstatRiferimento();
@@ -113,9 +126,22 @@ $meseAnno = static fn (int $anno, int $mese): string => sprintf('%02d/%04d', $me
         <?= $meseAnno(intdiv($primo, 100), $primo % 100) ?> a <?= $meseAnno(intdiv($ultimo, 100), $ultimo % 100) ?>;
         mese di riferimento <?= $mesiRif ?>.</p>
       <p class="text-danger mb-3">La conferma sostituisce tutti i <?= $totale ?> coefficienti attuali.</p>
+      <?php $mancanti = $anteprima['mancanti'] ?? []; if ($mancanti): ?>
+        <div class="alert alert-danger">
+          <strong>Il file non contiene il mese di convenzione di <?= count($mancanti) ?> comparti.</strong>
+          Per questi gli oneri non verrebbero rivalutati e il riscatto risulterebbe più alto:
+          <?= htmlspecialchars(implode(', ', $mancanti)) ?>.
+        </div>
+      <?php endif; ?>
       <form method="post" action="<?= $pagina ?>" class="d-flex gap-2">
         <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
         <input type="hidden" name="token" value="<?= htmlspecialchars((string) $anteprima['token']) ?>">
+        <?php if ($mancanti): ?>
+          <div class="form-check align-self-center me-2">
+            <input class="form-check-input" type="checkbox" id="conferma_mancanti" name="conferma_mancanti" value="1">
+            <label class="form-check-label" for="conferma_mancanti">Procedi comunque</label>
+          </div>
+        <?php endif; ?>
         <button type="submit" name="conferma" value="1" class="btn btn-warning">Conferma sostituzione</button>
         <button type="submit" name="annulla" value="1" class="btn btn-outline-secondary">Annulla</button>
       </form>
