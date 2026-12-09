@@ -5,7 +5,7 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
-## [Unreleased]
+## [v3.1.1] - 2026-12-09
 
 ### Correzioni
 
