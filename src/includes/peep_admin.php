@@ -69,6 +69,14 @@ function peepVuotoZero(mixed $valore): mixed
     return is_string($valore) && trim($valore) === '' ? '0' : $valore;
 }
 
+/** Intero positivo da query string ("08" = 8), null se assente o non valido */
+function peepInteroPositivo(mixed $valore): ?int
+{
+    $numero = is_string($valore) && ctype_digit($valore) ? peepIntero($valore) : null;
+
+    return $numero !== null && $numero >= 1 && $numero <= PEEP_INT_MAX ? $numero : null;
+}
+
 /** Testo da POST (null se non stringa) */
 function peepTesto(mixed $valore): ?string
 {
@@ -117,9 +125,9 @@ function peepParseIstatCsv(string $csv): array
         if (trim($linea) === '') {
             continue;
         }
-        $campi = array_map('trim', explode(';', $linea));
-        if ($i === 0 && peepIntero($campi[0]) === null) {
-            continue; // intestazione
+        $campi = array_map(static fn (string $c): string => trim(trim($c), '"'), explode(';', $linea));
+        if ($i === 0 && preg_match('/^[\p{L} _]+$/u', $campi[0]) === 1) {
+            continue; // intestazione (solo lettere: "anno"); "2O24" resta una riga di dati e dà errore
         }
         if (count($campi) !== 3) {
             $errori[] = "Riga $numero: servono 3 colonne (anno;mese;coefficiente).";
@@ -227,7 +235,7 @@ function peepValidaEdificio(array $post): array
               'superficie_area' => 'Superficie dell\'area'] as $campo => $etichetta) {
         $numero = peepIntero($post[$campo] ?? '');
         if ($numero === null || $numero <= 0 || $numero > PEEP_INT_MAX) {
-            $errori[] = "$etichetta non valido (intero maggiore di zero).";
+            $errori[] = "$etichetta non valido (numero intero da 1 a " . PEEP_INT_MAX . ').';
         }
         $dati[$campo] = $numero ?? 0;
     }
@@ -274,8 +282,8 @@ function peepValidaParametri(array $post, array $idDestinazioni, array $idAbbatt
         $errori[] = 'Coefficiente di abbattimento non valido.';
     }
     $diritti = peepNumero($post['diritti'] ?? '');
-    if ($diritti === null || $diritti < 0) {
-        $errori[] = 'Diritti di istruttoria non validi (euro, maggiore o uguale a zero).';
+    if ($diritti === null || $diritti < 0 || abs($diritti - arrotondaImporto($diritti)) > 1e-9) {
+        $errori[] = 'Diritti di istruttoria non validi (euro, maggiore o uguale a zero, al massimo 2 decimali).';
     }
 
     return [

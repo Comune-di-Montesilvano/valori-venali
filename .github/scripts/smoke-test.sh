@@ -16,7 +16,7 @@ BASE="http://localhost:${PORT}"
 
 cleanup() {
   docker logs smoke-app > smoke-app.log 2>&1 || true
-  docker rm -f smoke-app smoke-db >/dev/null 2>&1 || true
+  docker rm -f smoke-app smoke-app-off smoke-db >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -160,7 +160,8 @@ fi
 if docker exec smoke-app test -f /var/www/html/admin/peep_edifici.php; then
   jar=smoke-cookies.txt
   token="$(curl -s -c "$jar" "$BASE/admin/login.php" \
-    | grep -o 'name="csrf_token" value="[0-9a-f]*"' | head -1 | sed 's/.*value="//;s/"$//')"
+    | grep -o 'name="csrf_token" value="[0-9a-f]*"' | head -1 | sed 's/.*value="//;s/"$//')" || true
+  [ -n "$token" ] || { echo "FAIL token CSRF assente nella pagina di login"; fail=1; }
   code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -c "$jar" \
     --data-urlencode "csrf_token=$token" --data-urlencode username=admin \
     --data-urlencode password=smoke-admin-pass "$BASE/admin/login.php")"
@@ -204,6 +205,41 @@ if docker exec smoke-app test -f /var/www/html/admin/upload_chunk.php; then
   fi
   check /js/upload-chunk.js
   rm -f "$jar" smoke-chunk.txt smoke-chunk.out
+fi
+
+# Modulo PEEP spento (default per gli altri Comuni): API e pagine rispondono 404
+if docker exec smoke-app test -f /var/www/html/admin/peep_init.php; then
+  PORT_OFF=$((PORT + 1))
+  docker run -d --name smoke-app-off --network "$NET" -p "${PORT_OFF}:${APP_PORT_IN}" \
+    "${HARDEN[@]}" \
+    -e DB_HOST=db -e DB_PORT=3306 \
+    -e DB_NAME=valori_venali -e DB_USER=vvenali -e DB_PASS=smoke-pass \
+    -e APP_URL="http://localhost:${PORT_OFF}" \
+    -e APP_SECRET=smoke-test-secret-0123456789abcdef0123 \
+    -e APP_ADMIN_USER=admin -e APP_ADMIN_PASS=smoke-admin-pass \
+    -e COMUNE_NOME="Comune di Test" -e COMUNE_PROVINCIA=XX \
+    "$IMAGE" >/dev/null
+  for _ in $(seq 1 30); do
+    curl -fs -o /dev/null "http://localhost:${PORT_OFF}/index.php" && break
+    sleep 1
+  done
+  jar=smoke-cookies-off.txt
+  token="$(curl -s -c "$jar" "http://localhost:${PORT_OFF}/admin/login.php" \
+    | grep -o 'name="csrf_token" value="[0-9a-f]*"' | head -1 | sed 's/.*value="//;s/"$//')" || true
+  curl -s -o /dev/null -b "$jar" -c "$jar" --data-urlencode "csrf_token=$token" \
+    --data-urlencode username=admin --data-urlencode password=smoke-admin-pass \
+    "http://localhost:${PORT_OFF}/admin/login.php"
+  for path in "/api_peep.php?action=fogli" /admin/peep_edifici.php; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "http://localhost:${PORT_OFF}${path}")"
+    if [ "$code" = 404 ]; then
+      echo "OK   404 ${path} (modulo spento)"
+    else
+      echo "FAIL ${code} ${path} con modulo spento (atteso 404)"; fail=1
+    fi
+  done
+  docker logs smoke-app-off >> smoke-app.log 2>&1 || true
+  docker rm -f smoke-app-off >/dev/null 2>&1 || true
+  rm -f "$jar"
 fi
 
 if docker logs smoke-app 2>&1 | grep -E "PHP (Fatal|Parse|Warning|Deprecated)"; then

@@ -29,9 +29,7 @@ function peepRispondi(int $codice, $dati): never
 /** Intero positivo da query string, null se assente o non valido */
 function peepParametroIntero(string $nome): ?int
 {
-    $valore = filter_input(INPUT_GET, $nome, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-
-    return is_int($valore) ? $valore : null;
+    return peepInteroPositivo($_GET[$nome] ?? null);
 }
 
 /**

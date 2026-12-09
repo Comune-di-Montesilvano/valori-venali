@@ -10,6 +10,12 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 ### Correzioni
 
 - Modulo PEEP: le segnalazioni (edifici anomali, comparti senza coefficiente ISTAT, duplicati catastali) sono in cima a **PEEP → Edifici**, dove lavora l'ufficio; in Dashboard resta solo il numero di segnalazioni con il link.
+- Modulo PEEP, piccole correzioni:
+  - salvare un comparto o un edificio eliminato da un'altra pagina ora dà errore invece di "salvato";
+  - eliminare un elemento inesistente dice "non trovato" invece di "ha edifici collegati";
+  - import ISTAT: una prima riga con un errore di battitura nell'anno (`2O24`) viene segnalata invece di essere scartata come intestazione; accettati i campi tra virgolette;
+  - parametri PEEP: dopo un errore il form ripropone i valori inseriti; diritti al massimo con 2 decimali; avviso se la destinazione impostata non esiste più;
+  - API: `k_riscatto`/`k_affrancazione` a 5 decimali senza residui di virgola mobile, `valore_area` al centesimo, `foglio=08` accettato come 8, `riduzione_anni_residui` = 0 con data di convenzione non valida.
 
 ## [v3.1.0] - 2026-12-09
 

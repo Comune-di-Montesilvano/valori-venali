@@ -29,6 +29,15 @@ const PEEP_TABELLE = [
 
 function peepSchema(): void
 {
+    // una SELECT invece di tre DDL a ogni richiesta dell'API (i CREATE prendono lock sui metadati)
+    $presenti = DB::queryOne(
+        "SELECT COUNT(*) AS n FROM information_schema.tables
+          WHERE table_schema = DATABASE() AND table_name IN ('peep_comparti', 'peep_edifici', 'peep_indici_istat')"
+    );
+    if ((int) ($presenti['n'] ?? 0) === 3) {
+        return;
+    }
+
     DB::execute("CREATE TABLE IF NOT EXISTS `peep_comparti` (
         `id_comparto`      INT          NOT NULL AUTO_INCREMENT,
         `descrizione`      VARCHAR(250) NOT NULL DEFAULT '',

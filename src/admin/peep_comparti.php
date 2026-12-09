@@ -14,8 +14,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
 
     if (isset($_POST['elimina'])) {
-        $id = peepIntero($_POST['elimina']);
-        if ($id !== null && peepEliminaComparto($id)) {
+        $id = peepInteroPositivo($_POST['elimina']);
+        if ($id === null || peepComparto($id) === null) {
+            $messaggio = 'Comparto non trovato: forse è già stato eliminato.';
+            $tipoMsg = 'danger';
+        } elseif (peepEliminaComparto($id)) {
             $messaggio = 'Comparto eliminato.';
             $tipoMsg = 'warning';
         } else {
@@ -25,6 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $id = peepIntero($_POST['id_comparto'] ?? '');
         $esito = peepValidaComparto($_POST);
+        if ($id !== null && $id > 0 && peepComparto($id) === null) {
+            $esito['errori'][] = "Il comparto non esiste più (eliminato da un'altra pagina?): salvalo come nuovo.";
+            $id = null;
+        }
         if ($esito['errori'] === []) {
             $id = peepSalvaComparto($id !== null && $id > 0 ? $id : null, $esito['dati']);
             header('Location: ' . $pagina . '?salvato=' . $id);

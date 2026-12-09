@@ -247,7 +247,7 @@ Tutte con `requireAuth()`, `verifyCsrf()`, output con escape.
 
 - **Unit test** (PHPUnit, `tests/`): formula con casi a mano dal legacy,
   inclusi riscatto negativo → 0, ISTAT assente → 1, affrancazione con
-  convenzione scaduta (negativa: comportamento legacy mantenuto), arrotondamenti;
+  convenzione scaduta (0: corretto rispetto al legacy, che la rendeva negativa), arrotondamenti;
   input casuali a seme fisso come per `calcolo.php`.
 - **Confronto con il legacy**: script (in `.github/scripts/` o `tests/`,
   non nel runtime) che per ogni edificio chiama
