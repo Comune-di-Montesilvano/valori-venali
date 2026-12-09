@@ -5,6 +5,12 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [Unreleased]
+
+### Novità
+
+- Modulo PEEP: aggiornamento mensile dei coefficienti ISTAT direttamente dal form in **PEEP → Coefficienti ISTAT**. Si inseriscono mese, anno e indice FOI (senza tabacchi, da rivaluta.istat.it) del nuovo mese e di quello di riferimento attuale; dopo un riepilogo con la variazione, tutti i coefficienti vengono riportati al nuovo mese. L'indice dell'ultimo mese inserito viene ricordato, quindi dal mese successivo basta un solo numero. L'import CSV resta tra le opzioni avanzate.
+
 ## [v3.1.1] - 2026-12-09
 
 ### Correzioni
