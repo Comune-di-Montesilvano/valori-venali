@@ -64,6 +64,7 @@ docker run -d --name smoke-app --network "$NET" -p "${PORT}:${APP_PORT_IN}" \
   -e APP_SECRET=smoke-test-secret-0123456789abcdef0123 \
   -e APP_ADMIN_USER=admin -e APP_ADMIN_PASS=smoke-admin-pass \
   -e COMUNE_NOME="Comune di Test" -e COMUNE_PROVINCIA=XX \
+  -e PEEP_ENABLED=true \
   "$IMAGE" >/dev/null
 
 for _ in $(seq 1 30); do
@@ -123,6 +124,36 @@ if [ -n "$APP_USER" ]; then
     echo "FAIL $code /uploads/smoke.php (PHP eseguibile in uploads)"; fail=1
   fi
   rm -f smoke-upload.out
+fi
+
+# Modulo PEEP (api_peep.php): solo se l'immagine lo contiene. I rebuild di
+# :latest da un tag precedente al modulo girano con questo script.
+if docker exec smoke-app test -f /var/www/html/api_peep.php; then
+  expect() {
+    local want="$1" path="$2" needle="${3:-}" code
+    code="$(curl -s -o smoke-peep.out -w '%{http_code}' "$BASE$path")"
+    if [ "$code" = "$want" ] && { [ -z "$needle" ] || grep -qF -- "$needle" smoke-peep.out; }; then
+      echo "OK   $code $path"
+    else
+      echo "FAIL $code $path (atteso $want${needle:+ con '$needle'})"; fail=1
+    fi
+  }
+  expect 200 '/api_peep.php?action=fogli' '[]'
+  expect 404 '/api_peep.php?action=calcolo&foglio=abc&particella=' 'Edificio non trovato'
+  expect 404 '/api_peep.php?action=calcolo&id_edificio=-1' 'Edificio non trovato'
+  expect 400 '/api_peep.php?action=xyz' 'Azione non valida'
+  expect 200 '/api_omi.php?foglio=1&destinazione=B1' '{'
+  # Calcolo completo su un edificio di prova (tabelle create dalla prima chiamata)
+  docker exec smoke-db mariadb -uroot -psmoke-root valori_venali -e "
+    INSERT INTO peep_comparti (id_comparto, descrizione, data_convenzione, corrispettivo, durata, riscatto)
+      VALUES (1, 'SMOKE', '1994-12-06', 3314.15, 99, 1);
+    INSERT INTO peep_edifici (id_edificio, id_comparto, denominazione, foglio, particella, superficie_area)
+      VALUES (1, 1, 'SMOKE', 8, 998, 1360);" >/dev/null || { echo "FAIL insert edificio di prova"; fail=1; }
+  expect 200 '/api_peep.php?action=particelle&foglio=8' '"value":"998"'
+  expect 200 '/api_peep.php?action=calcolo&foglio=8&particella=998' '"k_affrancazione"'
+  rm -f smoke-peep.out
+else
+  echo "SKIP api_peep.php assente (immagine precedente al modulo PEEP)"
 fi
 
 if docker logs smoke-app 2>&1 | grep -E "PHP (Fatal|Parse|Warning|Deprecated)"; then

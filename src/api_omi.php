@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/calcolo.php';
+require_once __DIR__ . '/includes/omi_lookup.php';
 
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET');
@@ -63,18 +64,8 @@ $cod_tip                   = $dati_destinazione['Cod_Tip'];
 $stato                     = $dati_destinazione['Stato'];
 
 // 4. Trova i dati OMI filtrando per zona, tipologia e stato
-$dati_omi = DB::queryOne(
-    'SELECT * FROM valori_omi WHERE Zona = ? AND Cod_Tip = ? AND Stato = ? ORDER BY Periodo DESC LIMIT 1',
-    [$zona_omi, $cod_tip, $stato]
-);
-
-// Fallback: se la combo Cod_Tip + Stato originaria del setting (o del primo ID) non esiste in questa zona, prendiamo il primo valore omi normale della zona
-if (!$dati_omi) {
-    $dati_omi = DB::queryOne(
-        'SELECT * FROM valori_omi WHERE Zona = ? ORDER BY Periodo DESC, Compr_max DESC LIMIT 1',
-        [$zona_omi]
-    );
-}
+//    (fallback sul primo valore della zona: src/includes/omi_lookup.php)
+$dati_omi = omiRigaZona($zona_omi, $cod_tip, $stato);
 
 if (!$dati_omi) {
     echo json_encode(0);

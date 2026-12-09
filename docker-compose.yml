@@ -90,6 +90,8 @@ services:
       APP_ADMIN_PASS: ${APP_ADMIN_PASS}
       COMUNE_NOME: ${COMUNE_NOME}
       COMUNE_PROVINCIA: ${COMUNE_PROVINCIA}
+      # Modulo PEEP (solo Montesilvano): api_peep.php + tabelle peep_*
+      PEEP_ENABLED: ${PEEP_ENABLED:-false}
     volumes:
       # Persistent uploads (separate volume)
       - app_uploads:/var/www/html/uploads

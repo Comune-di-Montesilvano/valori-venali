@@ -18,6 +18,10 @@ define('APP_SECRET', getenv('APP_SECRET') ?: 'default_insecure_secret_change_me'
 define('COMUNE_NOME',      getenv('COMUNE_NOME')      ?: 'Comune');
 define('COMUNE_PROVINCIA', getenv('COMUNE_PROVINCIA') ?: '');
 
+// Modulo PEEP (API per il simulatore riscatto/affrancazione): specifico di
+// Montesilvano, spento di default
+define('PEEP_ENABLED', filter_var(getenv('PEEP_ENABLED'), FILTER_VALIDATE_BOOLEAN));
+
 // Configurazione Versione e Link
 define('GITHUB_URL',  getenv('GITHUB_URL')  ?: 'https://github.com/Comune-di-Montesilvano/valori-venali');
 

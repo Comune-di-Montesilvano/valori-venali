@@ -13,12 +13,18 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireAuth();
 
+/** @var array<string, string> $tables tabella → etichetta (anche le peep_* se il modulo è attivo) */
 $tables = [
-    'valori_omi'                    => 'Valori OMI',
+    'valori_omi'                   => 'Valori OMI',
     'omi_abbattimenti'              => 'Coefficienti Abbattimento',
     'omi_destinazione_urbanistica'  => 'Destinazioni Urbanistiche',
     'fogli_zone_omi'                => 'Fogli Catastali → Zone OMI',
 ];
+if (PEEP_ENABLED) {
+    require_once __DIR__ . '/../includes/peep_db.php';
+    peepSchema();
+    $tables += PEEP_TABELLE;
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // OPERAZIONI

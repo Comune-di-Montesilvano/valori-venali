@@ -25,3 +25,4 @@ parameters:
         - APP_VERSION
         - APP_REVISION
         - APP_IS_TAG
+        - PEEP_ENABLED
