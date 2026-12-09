@@ -70,7 +70,8 @@ src/                        # Apache DocumentRoot
     ├── parametri_omi.php    # Zone urbanistiche e coefficienti destinazione
     ├── coefficienti_abbattimento.php  # Coefficienti stato conservativo
     ├── fogli_omi.php        # Mapping fogli catastali → zone OMI
-    └── backup.php           # Export/backup database
+    ├── backup.php           # Export/backup database
+    └── peep_*.php           # Modulo PEEP: edifici, comparti, coefficienti ISTAT (peep_init.php = auth + 404 se spento)
 ```
 
 ## Formula di calcolo
@@ -89,6 +90,7 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 - Correzioni normative rispetto al legacy (CRVs DM 151/2020, ATC ≤ durata, niente arrotondamenti intermedi): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. Il ×0,75 è una scelta interpretativa in attesa dell'ufficio
 - Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
 - `.github/scripts/peep-confronto.php <legacy> <nuovo>`: confronto su tutti gli edifici, exit 1 su differenze non attese
+- Admin (fase 2): logica pura (soglie 1.000-6.000 € per 50 ‰, CSV ISTAT, validazione form, causa anomalia) in `peep_admin.php` + `tests/PeepAdminTest.php`; scritture in `peep_db.php`; il calcolo di un edificio è `peepCalcolaEdificio()` (API e cruscotto). Import ISTAT = anteprima in sessione con token monouso → sostituzione in transazione
 
 ## Database
 
@@ -99,6 +101,7 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 | `omi_destinazione_urbanistica` | Zone urbanistiche PRG + coefficienti destinazione |
 | `fogli_zone_omi` | Mapping fogli catastali → zone OMI |
 | `users` | Account admin con password bcrypt |
+| `peep_comparti` / `peep_edifici` / `peep_indici_istat` | Modulo PEEP (create a runtime solo con `PEEP_ENABLED`, `peepSchema()`) |
 
 Schema inizializzato automaticamente da `initdb/01_schema.sql`.
 
