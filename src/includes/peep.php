@@ -37,6 +37,18 @@ const PEEP_DURATA_SUPERFICIE_MIN = 60;
 const PEEP_DURATA_SUPERFICIE_MAX = 99;
 
 /**
+ * Arrotondamento decimale "half up" degli importi. round() di PHP ≥ 8.4 lavora
+ * sul valore binario: 65,1 × 0,45 = 29,29499… → 29,29 invece di 29,30. Il
+ * pre-arrotondamento a 9 decimali ripristina il valore decimale atteso (e il
+ * comportamento del legacy, su PHP precedente); gli importi PEEP restano ben
+ * sotto le 15 cifre significative del double.
+ */
+function peepArrotonda(float $valore, int $decimali = 2): float
+{
+    return round(round($valore, 9), $decimali);
+}
+
+/**
  * Valore dell'area al mq: valore venale unitario (VMR × destinazione ×
  * abbattimento, senza oneri di adattamento), arrotondato ai centesimi.
  */
@@ -44,7 +56,7 @@ function peepValoreMq(float $valoreOmi, float $coeffDestinazione, float $coeffAb
 {
     $calcolo = calcolaValoreVenale($valoreOmi, $coeffDestinazione, $coeffAbbattimento, 1.0, false);
 
-    return round($calcolo['valore_unitario'], 2);
+    return peepArrotonda($calcolo['valore_unitario'], 2);
 }
 
 /**
@@ -63,20 +75,20 @@ function peepRiscatto(
     $valoreArea = $valoreMq * $superficie;
     $oneriMqRivalutati = $corrispettivoLireMq * $indiceIstat / PEEP_LIRE_PER_EURO;
     $oneriRivalutati = $oneriMqRivalutati * $superficie;
-    $oneriQuota = round($oneriRivalutati * $quota, 2);
-    $quotaLorda = round($valoreArea * $quota, 2);
+    $oneriQuota = peepArrotonda($oneriRivalutati * $quota, 2);
+    $quotaLorda = peepArrotonda($valoreArea * $quota, 2);
     $netto = $quotaLorda * PEEP_PERCENTUALE_VALORE_VENALE * PEEP_ABBATTIMENTO_VALORE - $oneriQuota;
 
     return [
         'valore_area'                     => $valoreArea,
-        'quota_valore_area'               => round($valoreArea * $quota, 2),
-        'oneri_concessione_mq_euro'       => round($corrispettivoLireMq / PEEP_LIRE_PER_EURO, 2),
-        'oneri_concessione_euro'          => round($corrispettivoLireMq * $superficie / PEEP_LIRE_PER_EURO, 2),
-        'oneri_concessione_mq_rivalutato' => round($oneriMqRivalutati, 2),
+        'quota_valore_area'               => peepArrotonda($valoreArea * $quota, 2),
+        'oneri_concessione_mq_euro'       => peepArrotonda($corrispettivoLireMq / PEEP_LIRE_PER_EURO, 2),
+        'oneri_concessione_euro'          => peepArrotonda($corrispettivoLireMq * $superficie / PEEP_LIRE_PER_EURO, 2),
+        'oneri_concessione_mq_rivalutato' => peepArrotonda($oneriMqRivalutati, 2),
         'oneri_concessione_rivalutato'    => $oneriRivalutati,
         'oneri_concessione_quota'         => $oneriQuota,
         'quota_riscatto_lorda'            => $quotaLorda,
-        'riscatto_netto'                  => max(0.0, round($netto, 2)),
+        'riscatto_netto'                  => max(0.0, peepArrotonda($netto, 2)),
     ];
 }
 
@@ -118,9 +130,9 @@ function peepAffrancazione(
         'durata_convenzione'      => $durata,
         'costo_riscatto'          => $riscattoNetto,
         'riscatto_abbattuto'      => $riscattoNetto * PEEP_QUOTA_AFFRANCAZIONE,
-        'coefficiente_riduzione'  => round($riduzione, 3),
+        'coefficiente_riduzione'  => peepArrotonda($riduzione, 3),
         'coefficiente_superficie' => $coeffSuperficie,
-        'corrispettivo'           => max(0.0, round($corrispettivo, 2)),
+        'corrispettivo'           => max(0.0, peepArrotonda($corrispettivo, 2)),
     ];
 }
 
@@ -193,7 +205,7 @@ function peepRispostaCalcolo(
         'moltiplicatore_abbattimento'     => 1.0,
         'moltiplicatore_riduzione'        => 1.0,
         'valore_mq'                       => $valoreMq,
-        'riscatto_mq'                     => round($valoreMq * PEEP_ABBATTIMENTO_VALORE * PEEP_PERCENTUALE_VALORE_VENALE, 2),
+        'riscatto_mq'                     => peepArrotonda($valoreMq * PEEP_ABBATTIMENTO_VALORE * PEEP_PERCENTUALE_VALORE_VENALE, 2),
         'valore_area'                     => $riscatto['valore_area'],
         'millesimi'                       => $millesimi,
         'quota_valore_area'               => $riscatto['quota_valore_area'],

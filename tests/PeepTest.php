@@ -28,6 +28,19 @@ final class PeepTest extends TestCase
         return (new DateTimeImmutable('@1796804835'))->setTimezone(new DateTimeZone('Europe/Rome'));
     }
 
+    // ── Arrotondamento degli importi ────────────────────────────────────
+
+    public function testArrotondamentoDecimaleSulMezzoCentesimo(): void
+    {
+        // In binario 65,1 × 0,60 × 0,75 = 29,29499…: round() di PHP ≥ 8.4 dà
+        // 29,29, il valore decimale 29,295 va a 29,30 (come il legacy)
+        self::assertSame(29.3, peepArrotonda(65.1 * 0.60 * 0.75));
+        self::assertSame(45.23, peepArrotonda(100.5 * 0.60 * 0.75));
+        self::assertSame(1.01, peepArrotonda(1.005));
+        self::assertSame(-1.01, peepArrotonda(-1.005));
+        self::assertSame(0.676, peepArrotonda((99 - 11691 / 365) / 99, 3));
+    }
+
     // ── Valore al mq ────────────────────────────────────────────────────
 
     public function testValoreMqEdificio1(): void
