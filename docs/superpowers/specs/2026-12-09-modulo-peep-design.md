@@ -1,6 +1,6 @@
 # Modulo PEEP — design
 
-Data: 2026-12-09 · Stato: bozza da approvare
+Data: 2026-12-09 · Stato: approvato (con correzioni del 2026-12-09)
 
 ## Intento
 
@@ -22,8 +22,9 @@ stesso profilo di sicurezza dell'app.
 1. `api_peep.php` in valori-venali con **contratto identico** a
    `servizi…/api/peep.php` (`action=fogli|particelle|calcolo`), così il form
    form.io non cambia.
-2. **Stessi risultati** del legacy (validato dal maintainer: "il risultato
-   dell'API è corretto"), verificati da un confronto su tutti gli edifici.
+2. **Stessi risultati** del legacy, salvo le correzioni normative decise
+   (sezione "Correzioni rispetto al legacy"), verificati da un confronto su
+   tutti gli edifici in cui ogni differenza è spiegata da una correzione.
 3. Gli uffici mantengono comparti, edifici, coefficienti ISTAT e parametri
    dall'admin di valori-venali, senza SQL.
 4. Il legacy `/peep/` e `/api/peep.php` vengono spenti.
@@ -67,7 +68,7 @@ Il form moltiplica `k_*` per i millesimi di ogni subalterno, arrotonda a 2
 decimali, somma i diritti e genera la causale pagoPA. Tutto il resto è lato
 form.io.
 
-## Formula (da replicare esattamente)
+## Formula legacy (base; vedi correzioni sotto)
 
 Per un edificio (calcolo su 1000 millesimi, `data_calcolo` = oggi):
 
@@ -100,6 +101,34 @@ In produzione: destinazione `id 111 "Aree PEEP (Concesse in diritto di
 superficie)"` (coeff. 0,30, Cod_Tip 20, NORMALE, medio); abbattimento = quello
 che `api_omi.php` applica oggi senza `id_abbattimento`, cioè il setting
 `OMI_ID_COEFFICIENTE_ABBATTIMENTO`.
+
+
+## Correzioni rispetto al legacy (decise dal maintainer il 2026-12-09)
+
+Verificate sui testi vigenti (Normattiva: DM MEF 28/09/2020 n. 151; L. 448/1998
+art. 31, testo in vigore dal 21-5-2022). Il risultato del legacy **non** è il
+riferimento dove contraddice la norma:
+
+1. **CRVs** (DM 151/2020 art. 1 c. 3): per convenzioni in diritto di superficie
+   con durata 60-99 anni l'affrancazione si moltiplica ulteriormente per 0,5.
+   Il legacy non lo applica.
+2. **ATC limitato alla durata** (DM 151/2020 art. 1 c. 2, "fino alla durata
+   massima della convenzione"): ATC = min(anni trascorsi, durata), quindi
+   affrancazione ≥ 0. Il legacy la rende negativa.
+3. **Arrotondamento solo alla fine**: gli oneri rivalutati per la quota si
+   calcolano senza arrotondare prima il valore al mq (il campo
+   `oneri_concessione_mq_rivalutato` resta arrotondato solo per la visualizzazione).
+4. **Comparti non in diritto di superficie** (`riscatto = 0`): `k_riscatto = 0`
+   (il form lo addebiterebbe). Il corrispettivo c. 48 resta la base dell'affrancazione.
+5. **×0,75** (riduzione 25% art. 37 c. 1 secondo periodo DPR 327/2001, per
+   "interventi di riforma economico-sociale"): **mantenuta** come scelta
+   interpretativa in attesa dell'ufficio; il riferimento corretto è DPR
+   **327**/2001 (il parametro legacy cita il 380).
+6. Tetti 5.000/10.000 €: non più vigenti (DL 21/2022), nessuna azione.
+
+Il confronto con il legacy deve mostrare differenze solo su affrancazione (1, 2),
+oneri/riscatto per arrotondamento (3) e `k_riscatto` dei comparti non in
+superficie (4).
 
 ## Approcci considerati
 

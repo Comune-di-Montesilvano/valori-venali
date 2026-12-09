@@ -32,6 +32,18 @@
 
 ---
 
+## Modifiche dopo la revisione normativa (2026-12-09, prevalgono sui task)
+
+Vedi spec, sezione "Correzioni rispetto al legacy". Effetti sui task:
+
+- Task 1, `peepRiscatto`: `oneri_concessione_quota = round(corrispettivo × istat / 1936,27 × superficie × millesimi/1000, 2)` senza arrotondamento intermedio; `oneri_concessione_rivalutato` non arrotondato; `oneri_concessione_mq_rivalutato` arrotondato a 2 solo per la visualizzazione. Valori attesi edificio 1: `oneri_concessione_quota = 4529.89`, `riscatto_netto = 45042.11`.
+- Task 1, firma: `peepAffrancazione(float $riscattoNetto, DateTimeImmutable $dataConvenzione, DateTimeImmutable $dataCalcolo, int $durata, bool $dirittoSuperficie): array` — `differenza_in_anni` = ATC limitato a `[0, durata]`; `coefficiente_superficie` (nuova chiave) = 0,5 se `$dirittoSuperficie` e `60 <= durata <= 99`, altrimenti 1; `corrispettivo = round(riscattoNetto × 0,5 × (durata − ATC)/durata × coefficiente_superficie, 2)` (≥ 0). `giorni_differenza` resta il valore grezzo.
+- Task 1, test: `testCrvsSuperficie`, `testCrvsNonSuperficieODurataFuoriRange` (durata 50 o 100 → coeff 1), `testConvenzioneScadutaAffrancazioneZero`, `testConvenzioneAnno0195` → corrispettivo 0 (non più negativo).
+- Task 2: `k_riscatto = 0` se `comparto.riscatto != 1`; test `testCompartoInProprietaNoRiscatto`. Il test delle chiavi accetta la chiave in più `coefficiente_superficie`.
+- Task 4: il confronto classifica le differenze attese (affrancazione, oneri/riscatto entro 0,01 × superficie, `k_riscatto` comparti non in superficie) e segnala tutte le altre.
+- Task 5: la mail all'ufficio (fuori repo) con le differenze per edificio, prodotta dall'output del confronto.
+---
+
 ### Task 1: Formula PEEP (funzioni pure)
 
 **Files:**
