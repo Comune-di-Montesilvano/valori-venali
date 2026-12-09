@@ -300,4 +300,47 @@ final class PeepAdminTest extends TestCase
         self::assertNotEmpty(peepValidaComparto(['corrispettivo' => '1' . str_repeat('0', 20)] + self::compartoValido())['errori']);
         self::assertSame([], peepValidaEdificio(['foglio' => '2147483647'] + self::edificioValido())['errori']);
     }
+
+    // ── Minori ──────────────────────────────────────────────────────────
+
+    public function testCsvPrimaRigaConErroreNonPresaPerIntestazione(): void
+    {
+        $esito = peepParseIstatCsv("2O24;1;1,1\n2026;10;1\n");
+
+        self::assertSame([], $esito['righe']);
+        self::assertStringContainsStringIgnoringCase('riga 1', implode("\n", $esito['errori']));
+    }
+
+    public function testCsvCampiTraVirgolette(): void
+    {
+        $esito = peepParseIstatCsv("\"anno\";\"mese\";\"coefficiente\"\n\"2026\";\"10\";\"1,000000\"\n");
+
+        self::assertSame([], $esito['errori']);
+        self::assertSame([['anno' => 2026, 'mese' => 10, 'indice' => 1.0]], $esito['righe']);
+    }
+
+    public function testDirittiPiuDiDueDecimaliRifiutati(): void
+    {
+        self::assertNotEmpty(peepValidaParametri(['destinazione' => '111', 'abbattimento' => '0', 'diritti' => '12,345'], [111], [])['errori']);
+        self::assertSame([], peepValidaParametri(['destinazione' => '111', 'abbattimento' => '0', 'diritti' => '12,34'], [111], [])['errori']);
+    }
+
+    public function testMessaggioNumeroTroppoGrande(): void
+    {
+        $errori = peepValidaEdificio(['foglio' => '99999999999'] + self::edificioValido())['errori'];
+
+        self::assertStringContainsString('2147483647', implode(' ', $errori));
+    }
+
+    public function testParametroInteroQueryString(): void
+    {
+        self::assertSame(8, peepInteroPositivo('08'));
+        self::assertSame(998, peepInteroPositivo('998'));
+        self::assertNull(peepInteroPositivo('0'));
+        self::assertNull(peepInteroPositivo('-1'));
+        self::assertNull(peepInteroPositivo('8a'));
+        self::assertNull(peepInteroPositivo(['8']));
+        self::assertNull(peepInteroPositivo(null));
+        self::assertNull(peepInteroPositivo('99999999999'));
+    }
 }

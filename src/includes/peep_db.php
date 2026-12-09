@@ -29,6 +29,15 @@ const PEEP_TABELLE = [
 
 function peepSchema(): void
 {
+    // una SELECT invece di tre DDL a ogni richiesta dell'API (i CREATE prendono lock sui metadati)
+    $presenti = DB::queryOne(
+        "SELECT COUNT(*) AS n FROM information_schema.tables
+          WHERE table_schema = DATABASE() AND table_name IN ('peep_comparti', 'peep_edifici', 'peep_indici_istat')"
+    );
+    if ((int) ($presenti['n'] ?? 0) === 3) {
+        return;
+    }
+
     DB::execute("CREATE TABLE IF NOT EXISTS `peep_comparti` (
         `id_comparto`      INT          NOT NULL AUTO_INCREMENT,
         `descrizione`      VARCHAR(250) NOT NULL DEFAULT '',
@@ -376,4 +385,26 @@ function peepDuplicatiCatastali(): array
          HAVING COUNT(*) > 1
           ORDER BY foglio, particella'
     );
+}
+
+/**
+ * Tutti i controlli del modulo (pannello in PEEP → Edifici, conteggio in dashboard)
+ *
+ * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>}
+ */
+function peepControlli(DateTimeImmutable $data): array
+{
+    return [
+        'anomalie'    => peepAnomalie($data),
+        'duplicati'   => peepDuplicatiCatastali(),
+        'istat'       => peepIstatRiferimento(),
+        'senza_istat' => peepCompartiSenzaIstat(),
+    ];
+}
+
+/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>} $controlli */
+function peepNumeroSegnalazioni(array $controlli): int
+{
+    return count($controlli['anomalie']) + count($controlli['duplicati']) + count($controlli['senza_istat'])
+        + ($controlli['istat'] === null ? 1 : 0);
 }

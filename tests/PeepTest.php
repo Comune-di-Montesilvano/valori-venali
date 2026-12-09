@@ -322,4 +322,28 @@ final class PeepTest extends TestCase
         self::assertNull($r['data_convenzione']);
         self::assertSame(0.0, $r['k_affrancazione']);
     }
+
+    // ── Minori: output senza rumore di virgola mobile, data non valida ──
+
+    public function testOutputSenzaRumoreVirgolaMobile(): void
+    {
+        // 72,60 €/mq × 367 mq = 26644,199999999997 in double
+        $edificio = ['superficie_area' => 367] + self::edificio1();
+        $omi = ['valore_base_omi' => 1210.0] + self::omi1(); // 1210 × 0,2 × 0,30 = 72,60
+        $r = peepRispostaCalcolo($edificio, self::comparto1(), $omi, 1.946, 120.0, self::istanteRiferimento());
+
+        self::assertSame(26644.2, $r['valore_area']);
+        self::assertSame(26644.2, $r['riscatto_su_1000_millesimi']['valore_area']);
+        foreach (['k_riscatto', 'k_affrancazione'] as $k) {
+            self::assertSame(round($r[$k], 5), $r[$k], "$k con più di 5 decimali");
+        }
+    }
+
+    public function testDataNonValidaNessunaRiduzione(): void
+    {
+        $comparto = ['data_convenzione' => '0000-00-00'] + self::comparto1();
+        $r = peepRispostaCalcolo(self::edificio1(), $comparto, self::omi1(), null, 120.0, self::istanteRiferimento());
+
+        self::assertSame(0.0, $r['riduzione_anni_residui']);
+    }
 }

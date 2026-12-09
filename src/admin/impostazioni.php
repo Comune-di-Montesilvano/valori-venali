@@ -104,7 +104,15 @@ if (PEEP_ENABLED) {
     $peepDestinazione = (string) Settings::get('PEEP_ID_DESTINAZIONE', PEEP_DEFAULT_ID_DESTINAZIONE);
     $peepAbbattimento = (string) Settings::get('PEEP_ID_ABBATTIMENTO', PEEP_DEFAULT_ID_ABBATTIMENTO);
     $peepDiritti = str_replace('.', ',', (string) arrotondaImporto(peepImportoDiritti())); // senza separatore delle migliaia: si rilegge
+    if (isset($_POST['peep_parametri']) && $error) {
+        // dopo un errore il form ripropone quello che l'utente ha scritto, non i valori salvati
+        $peepDestinazione = (string) (peepTesto($_POST['destinazione'] ?? '') ?? '');
+        $peepAbbattimento = (string) (peepTesto($_POST['abbattimento'] ?? '') ?? '');
+        $peepDiritti = (string) (peepTesto($_POST['diritti'] ?? '') ?? '');
+    }
 }
+$peepDestinazioneMancante = PEEP_ENABLED
+    && !in_array($peepDestinazione, array_map(static fn (array $d): string => (string) $d['id_destinazione'], $peepDestinazioni), true);
 $currentFavicon = Settings::get('favicon_path');
 
 $isAdmin   = true;
@@ -222,7 +230,13 @@ include __DIR__ . '/../layout/header.php';
           <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
           <div class="mb-3">
             <label class="form-label fw-bold" for="peep_destinazione">Destinazione urbanistica per il valore dell'area</label>
+            <?php if ($peepDestinazioneMancante): ?>
+              <div class="alert alert-danger py-2 small">La destinazione impostata (id <?= htmlspecialchars($peepDestinazione) ?>) non esiste più: l'API PEEP risponde senza valore OMI. Scegline una e salva.</div>
+            <?php endif; ?>
             <select class="form-select" id="peep_destinazione" name="destinazione">
+              <?php if ($peepDestinazioneMancante): ?>
+                <option value="" selected>— scegli —</option>
+              <?php endif; ?>
               <?php foreach ($peepDestinazioni as $d): ?>
                 <option value="<?= (int) $d['id_destinazione'] ?>" <?= (string) $d['id_destinazione'] === $peepDestinazione ? 'selected' : '' ?>>
                   <?= htmlspecialchars($d['destinazione']) ?> (coeff. <?= htmlspecialchars(formattaImporto((float) $d['coefficiente_destinazione'], 4)) ?>)

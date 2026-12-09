@@ -14,17 +14,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
 
     if (isset($_POST['elimina'])) {
-        $id = peepIntero($_POST['elimina']);
-        if ($id !== null) {
+        $id = peepInteroPositivo($_POST['elimina']);
+        if ($id === null || peepEdificio($id) === null) {
+            $messaggio = 'Edificio non trovato: forse è già stato eliminato.';
+            $tipoMsg = 'danger';
+        } else {
             peepEliminaEdificio($id);
+            $messaggio = 'Edificio eliminato.';
+            $tipoMsg = 'warning';
         }
-        $messaggio = 'Edificio eliminato.';
-        $tipoMsg = 'warning';
     } else {
         $id = peepIntero($_POST['id_edificio'] ?? '');
         $esito = peepValidaEdificio($_POST);
         if ($esito['errori'] === [] && peepComparto((int) $esito['dati']['id_comparto']) === null) {
             $esito['errori'][] = 'Il comparto scelto non esiste.';
+        }
+        if ($id !== null && $id > 0 && peepEdificio($id) === null) {
+            $esito['errori'][] = "L'edificio non esiste più (eliminato da un'altra pagina?): salvalo come nuovo.";
+            $id = null;
         }
         if ($esito['errori'] === []) {
             $id = peepSalvaEdificio($id !== null && $id > 0 ? $id : null, $esito['dati']);
@@ -73,6 +80,8 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
 <h2 class="h4 fw-bold mb-3">🏘 Aree PEEP</h2>
 <?php peepSchede('peep_edifici.php'); ?>
 <?php peepAvviso($messaggio, $tipoMsg); ?>
+
+<?php if ($form === null) { peepPannelloControlli(peepControlli($oggi)); } ?>
 
 <?php if ($form !== null): ?>
   <div class="card mb-4">

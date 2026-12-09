@@ -181,7 +181,8 @@ function peepRispostaCalcolo(
         ? peepAffrancazione($riscatto['riscatto_netto'], $dataConvenzione, $dataCalcolo, $durata, $dirittoSuperficie)
         : array_replace(
             peepAffrancazione(0.0, $dataCalcolo, $dataCalcolo, $durata, $dirittoSuperficie),
-            ['data_convenzione' => 0, 'costo_riscatto' => $riscatto['riscatto_netto']]
+            // senza data non si sa quanti anni restano: nessuna riduzione, nessun corrispettivo
+            ['data_convenzione' => 0, 'costo_riscatto' => $riscatto['riscatto_netto'], 'coefficiente_riduzione' => 0.0]
         );
 
     $dettaglioRiscatto = [
@@ -194,7 +195,7 @@ function peepRispostaCalcolo(
         'moltiplicatore_riduzione'        => 1.0,
         'valore_mq'                       => $valoreMq,
         'riscatto_mq'                     => arrotondaImporto($valoreMq * PEEP_ABBATTIMENTO_VALORE * PEEP_PERCENTUALE_VALORE_VENALE, 2),
-        'valore_area'                     => $riscatto['valore_area'],
+        'valore_area'                     => arrotondaImporto($riscatto['valore_area']),
         'millesimi'                       => $millesimi,
         'quota_valore_area'               => $riscatto['quota_valore_area'],
         'oneri_concessione_mq_lire'       => $corrispettivoLire,
@@ -215,12 +216,13 @@ function peepRispostaCalcolo(
         'affrancazione_su_1000_millesimi' => $affrancazione,
         'diritto_superficie'              => $dirittoSuperficie ? 1 : 0,
         // Correzione 4: comparto già in proprietà → niente riscatto da pagare
-        'k_riscatto'                      => $dirittoSuperficie ? max(0.0, $riscatto['riscatto_netto'] / $millesimi) : 0.0,
-        'k_affrancazione'                 => max(0.0, $affrancazione['corrispettivo'] / $millesimi),
+        // importi al centesimo / 1000: 5 decimali esatti, senza il rumore del double (15.367090000000001)
+        'k_riscatto'                      => $dirittoSuperficie ? max(0.0, arrotondaImporto($riscatto['riscatto_netto'] / $millesimi, 5)) : 0.0,
+        'k_affrancazione'                 => max(0.0, arrotondaImporto($affrancazione['corrispettivo'] / $millesimi, 5)),
         'omi_semestre'                    => $dettaglioRiscatto['periodo_omi'],
         'superficie_area'                 => $superficie,
         'valore_area_mq'                  => $valoreMq,
-        'valore_area'                     => $riscatto['valore_area'],
+        'valore_area'                     => arrotondaImporto($riscatto['valore_area']),
         'quota_riscatto_lorda_base'       => $riscatto['quota_riscatto_lorda'] / $millesimi,
         'oneri_mq'                        => $riscatto['oneri_concessione_mq_rivalutato'],
         'quota_oneri_base'                => $riscatto['oneri_concessione_quota'] / $millesimi,
