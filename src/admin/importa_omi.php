@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/omi_csv.php';
+require_once __DIR__ . '/../includes/upload_chunk.php';
 
 requireAuth();
 
@@ -22,9 +23,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['elimina_periodo'])) {
 }
 
 // ── Upload CSV ──────────────────────────────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file_csv']) && $_FILES['file_csv']['error'] === UPLOAD_ERR_OK) {
+// File diretto o ricomposto dai pezzi (js/upload-chunk.js: proxy limitato a 1 MB)
+$upload = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_FILES['file_csv']) || isset($_POST['upload_id']))) {
     verifyCsrf();
-    $tmpFile = $_FILES['file_csv']['tmp_name'];
+    $upload = uploadFile('file_csv');
+    if ($upload !== null && $upload['errore'] !== null) {
+        $messaggio = htmlspecialchars($upload['errore']);
+        $tipoMsg   = 'danger';
+        $upload    = null;
+    }
+}
+if ($upload !== null) {
+    $tmpFile = $upload['path'];
     $handle  = fopen($tmpFile, 'r');
 
     if ($handle) {
@@ -109,7 +120,8 @@ include __DIR__ . '/../layout/header.php';
           Carica il file CSV esportato dal <strong>Portale Sister</strong> (Agenzia delle Entrate).
           Il formato prevede una prima riga con il periodo, seguita dall'intestazione colonne e dai dati.
         </p>
-        <form method="post" enctype="multipart/form-data" action="<?= APP_URL ?>/admin/importa_omi.php">
+        <form method="post" enctype="multipart/form-data" action="<?= APP_URL ?>/admin/importa_omi.php"
+              data-chunk-upload="<?= APP_URL ?>/admin/upload_chunk.php">
           <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
           <div class="mb-3">
             <label for="file_csv" class="form-label fw-semibold">File CSV OMI</label>

@@ -29,5 +29,8 @@
 <script>window.__PUBLIC_PATH__ = '<?= APP_URL ?>/assets/bootstrap-italia/fonts';</script>
 <script src="<?= APP_URL ?>/assets/bootstrap-italia/js/bootstrap-italia.bundle.min.js"></script>
 <script>bootstrap.loadFonts();</script>
+<?php if (!empty($isAdmin)): ?>
+<script src="<?= APP_URL ?>/js/upload-chunk.js"></script>
+<?php endif; ?>
 </body>
 </html>

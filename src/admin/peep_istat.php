@@ -6,6 +6,7 @@
  * token) → conferma. Senza anteprima valida non si scrive nulla.
  */
 require_once __DIR__ . '/peep_init.php';
+require_once __DIR__ . '/../includes/upload_chunk.php';
 
 const PEEP_ISTAT_MAX_BYTES = 1048576;
 
@@ -54,13 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['annulla'])) {
         unset($_SESSION['peep_istat']);
     } else {
-        $file = $_FILES['csv'] ?? null;
-        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $upload = uploadFile('csv');
+        if ($upload === null) {
             $errori[] = 'Seleziona un file CSV.';
-        } elseif ((int) $file['size'] > PEEP_ISTAT_MAX_BYTES) {
+        } elseif ($upload['errore'] !== null) {
+            $errori[] = $upload['errore'];
+        } elseif ((int) filesize($upload['path']) > PEEP_ISTAT_MAX_BYTES) {
             $errori[] = 'File troppo grande (massimo 1 MB).';
         } else {
-            $esito = peepParseIstatCsv((string) file_get_contents($file['tmp_name']));
+            $esito = peepParseIstatCsv((string) file_get_contents($upload['path']));
             $errori = $esito['errori'];
             if ($errori === []) {
                 $_SESSION['peep_istat'] = [
@@ -160,7 +163,8 @@ $meseAnno = static fn (int $anno, int $mese): string => sprintf('%02d/%04d', $me
             <?php if (count($errori) > 20): ?><li>… altri <?= count($errori) - 20 ?> errori</li><?php endif; ?>
           </ul></div>
         <?php endif; ?>
-        <form method="post" action="<?= $pagina ?>" enctype="multipart/form-data">
+        <form method="post" action="<?= $pagina ?>" enctype="multipart/form-data"
+              data-chunk-upload="<?= APP_URL ?>/admin/upload_chunk.php">
           <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
           <div class="mb-3">
             <label class="form-label fw-semibold" for="csv">File CSV</label>

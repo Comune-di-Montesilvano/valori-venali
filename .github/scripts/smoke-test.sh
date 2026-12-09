@@ -186,6 +186,26 @@ else
   echo "SKIP admin PEEP assente (immagine precedente alla fase 2)"
 fi
 
+# Upload a pezzi (proxy di produzione limitato a 1 MB): pezzo ricevuto e script servito
+if docker exec smoke-app test -f /var/www/html/admin/upload_chunk.php; then
+  jar=smoke-cookies.txt
+  token="$(curl -s -c "$jar" "$BASE/admin/login.php" \
+    | grep -o 'name="csrf_token" value="[0-9a-f]*"' | head -1 | sed 's/.*value="//;s/"$//')" || true
+  curl -s -o /dev/null -b "$jar" -c "$jar" --data-urlencode "csrf_token=$token" \
+    --data-urlencode username=admin --data-urlencode password=smoke-admin-pass "$BASE/admin/login.php"
+  printf 'pezzo di prova\n' > smoke-chunk.txt
+  code="$(curl -s -o smoke-chunk.out -w '%{http_code}' -b "$jar" -F "csrf_token=$token" \
+    -F upload_id=0123456789abcdef0123456789abcdef -F indice=0 -F totale=1 \
+    -F chunk=@smoke-chunk.txt "$BASE/admin/upload_chunk.php")"
+  if [ "$code" = 200 ] && grep -q '"errore":null' smoke-chunk.out; then
+    echo "OK   200 /admin/upload_chunk.php"
+  else
+    echo "FAIL $code /admin/upload_chunk.php"; fail=1
+  fi
+  check /js/upload-chunk.js
+  rm -f "$jar" smoke-chunk.txt smoke-chunk.out
+fi
+
 if docker logs smoke-app 2>&1 | grep -E "PHP (Fatal|Parse|Warning|Deprecated)"; then
   echo "FAIL errori PHP nei log"; fail=1
 fi

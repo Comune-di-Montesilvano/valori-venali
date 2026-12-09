@@ -9,6 +9,7 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 
 ### Impatto dell'aggiornamento
 
+- Ripristino del backup, importazione OMI e coefficienti ISTAT accettano file più grandi del limite del reverse proxy (1 MB in produzione): il browser invia il file a pezzi da 512 KB. Senza JavaScript l'upload resta quello di prima.
 - Nessun impatto se `PEEP_ENABLED` non è impostato. Con il modulo attivo compaiono la voce di menu **PEEP**, la sezione dei parametri in Impostazioni e i controlli PEEP in Dashboard; nessuna modifica ai dati.
 
 ### Novità
