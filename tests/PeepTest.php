@@ -152,4 +152,156 @@ final class PeepTest extends TestCase
         $a = peepAffrancazione(0.0, self::roma('2000-01-01'), self::roma('2010-01-01'), 99, true);
         self::assertSame(0.0, $a['corrispettivo']);
     }
+
+    // ── Risposta action=calcolo (contratto API legacy) ─────────────────
+
+    /** @return array<string, mixed> */
+    private static function edificio1(): array
+    {
+        // Come arriva da PDO (int nativi, DECIMAL come stringa)
+        return [
+            'id_edificio' => 1, 'id_comparto' => 1, 'denominazione' => 'EDIFICIO DI PROVA',
+            'foglio' => 8, 'particella' => 998, 'superficie_area' => 1360,
+            'data_agibilita' => '1999-05-12', 'protocollo' => '1', 'titoli_edilizi' => '',
+            'flag_k_riscatto_forzato' => 0,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function comparto1(int $riscatto = 1): array
+    {
+        return [
+            'id_comparto' => 1, 'data_convenzione' => '1994-12-06',
+            'corrispettivo' => '3314.15', 'durata' => 99, 'riscatto' => $riscatto,
+        ];
+    }
+
+    /** @return array{periodo: string, valore_base_omi: float, coefficiente_destinazione: float, coefficiente_abbattimento: float} */
+    private static function omi1(): array
+    {
+        return [
+            'periodo' => 'Semestre 2026/1', 'valore_base_omi' => 1350.0,
+            'coefficiente_destinazione' => 0.30, 'coefficiente_abbattimento' => 1.0,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function risposta1(): array
+    {
+        return peepRispostaCalcolo(self::edificio1(), self::comparto1(), self::omi1(), 1.946, 120.0, self::istanteRiferimento());
+    }
+
+    public function testChiaviContrattoLegacy(): void
+    {
+        $r = self::risposta1();
+
+        self::assertSame([
+            'edificio', 'riscatto_su_1000_millesimi', 'affrancazione_su_1000_millesimi', 'diritto_superficie',
+            'k_riscatto', 'k_affrancazione', 'omi_semestre', 'superficie_area', 'valore_area_mq', 'valore_area',
+            'quota_riscatto_lorda_base', 'oneri_mq', 'quota_oneri_base', 'mese_rivalutazione', 'indice_istat',
+            'data_convenzione', 'giorni_differenza', 'differenza_anni', 'durata_convenzione',
+            'riduzione_anni_residui', 'importo_diritti', 'forced',
+        ], array_keys($r));
+
+        self::assertIsArray($r['riscatto_su_1000_millesimi']);
+        self::assertSame([
+            'periodo_omi', 'superficie', 'valore_base_omi', 'coefficiente_destinazione', 'coefficiente_abbattimento',
+            'moltiplicatore_abbattimento', 'moltiplicatore_riduzione', 'valore_mq', 'riscatto_mq', 'valore_area',
+            'millesimi', 'quota_valore_area', 'oneri_concessione_mq_lire', 'oneri_concessione_mq_euro',
+            'oneri_concessione_euro', 'indice_istat', 'mese_rivalutazione', 'oneri_concessione_mq_rivalutato',
+            'oneri_concessione_rivalutato', 'oneri_concessione_quota', 'quota_riscatto_lorda', 'riscatto_netto',
+        ], array_keys($r['riscatto_su_1000_millesimi']));
+
+        self::assertIsArray($r['affrancazione_su_1000_millesimi']);
+        self::assertSame([
+            'data_convenzione', 'data_calcolo', 'giorni_differenza', 'differenza_in_anni', 'durata_convenzione',
+            'costo_riscatto', 'riscatto_abbattuto', 'coefficiente_riduzione', 'coefficiente_superficie', 'corrispettivo',
+        ], array_keys($r['affrancazione_su_1000_millesimi']));
+
+        self::assertSame(self::edificio1(), $r['edificio']);
+    }
+
+    public function testValoriEdificio1(): void
+    {
+        $r = self::risposta1();
+
+        self::assertEqualsWithDelta(45.04211, $r['k_riscatto'], self::DELTA);
+        self::assertEqualsWithDelta(7.61733, $r['k_affrancazione'], self::DELTA);
+        self::assertSame('Semestre 2026/1', $r['omi_semestre']);
+        self::assertEqualsWithDelta(1360.0, $r['superficie_area'], self::DELTA);
+        self::assertEqualsWithDelta(81.0, $r['valore_area_mq'], self::DELTA);
+        self::assertEqualsWithDelta(110160.0, $r['valore_area'], self::DELTA);
+        self::assertEqualsWithDelta(110.16, $r['quota_riscatto_lorda_base'], self::DELTA);
+        self::assertEqualsWithDelta(3.33, $r['oneri_mq'], self::DELTA);
+        self::assertEqualsWithDelta(4.52989, $r['quota_oneri_base'], self::DELTA);
+        self::assertSame('12/1994', $r['mese_rivalutazione']);
+        self::assertEqualsWithDelta(1.946, $r['indice_istat'], self::DELTA);
+        self::assertSame('06-12-1994', $r['data_convenzione']);
+        self::assertEqualsWithDelta(11691.0, $r['giorni_differenza'], self::DELTA);
+        self::assertSame(99, $r['durata_convenzione']);
+        self::assertEqualsWithDelta(0.676, $r['riduzione_anni_residui'], self::DELTA);
+        self::assertSame(120.0, $r['importo_diritti']);
+        self::assertSame(1, $r['diritto_superficie']);
+        self::assertSame(0, $r['forced']);
+
+        $risc = $r['riscatto_su_1000_millesimi'];
+        self::assertIsArray($risc);
+        self::assertEqualsWithDelta(36.45, $risc['riscatto_mq'], self::DELTA);
+        self::assertSame(1.0, $risc['moltiplicatore_abbattimento']);
+        self::assertSame(1.0, $risc['moltiplicatore_riduzione']);
+        self::assertEqualsWithDelta(1000.0, $risc['millesimi'], self::DELTA);
+        self::assertEqualsWithDelta(3314.15, $risc['oneri_concessione_mq_lire'], self::DELTA);
+    }
+
+    public function testIstatAssente(): void
+    {
+        $r = peepRispostaCalcolo(self::edificio1(), self::comparto1(), self::omi1(), null, 120.0, self::istanteRiferimento());
+
+        self::assertEqualsWithDelta(1.0, $r['indice_istat'], self::DELTA);
+        self::assertSame('', $r['mese_rivalutazione']);
+        // Oneri non rivalutati: 3314,15 / 1936,27 × 1360
+        self::assertEqualsWithDelta(110.16 - round(3314.15 / 1936.27 * 1360, 2) / 1000, $r['quota_riscatto_lorda_base'] - $r['quota_oneri_base'], self::DELTA);
+    }
+
+    public function testOmiAssente(): void
+    {
+        // Foglio non mappato o zona senza valori OMI: calcolo a zero, non errore
+        $r = peepRispostaCalcolo(self::edificio1(), self::comparto1(), null, 1.946, 120.0, self::istanteRiferimento());
+
+        self::assertSame('', $r['omi_semestre']);
+        self::assertEqualsWithDelta(0.0, $r['valore_area_mq'], self::DELTA);
+        self::assertSame(0.0, $r['k_riscatto']);
+        self::assertSame(0.0, $r['k_affrancazione']);
+    }
+
+    public function testCompartoInProprietaNoRiscatto(): void
+    {
+        // Correzione 4: comparto già in proprietà → niente riscatto, solo affrancazione
+        $r = peepRispostaCalcolo(self::edificio1(), self::comparto1(0), self::omi1(), 1.946, 120.0, self::istanteRiferimento());
+
+        self::assertSame(0, $r['diritto_superficie']);
+        self::assertSame(0.0, $r['k_riscatto']);
+        // Senza CRVs: 45042,11 × 0,5 × (99 − ATC)/99
+        self::assertEqualsWithDelta(round(45042.11 * 0.5 * (99 - 11691 / 365) / 99, 2) / 1000, $r['k_affrancazione'], self::DELTA);
+    }
+
+    public function testKMaiNegativi(): void
+    {
+        $comparto = self::comparto1();
+        $comparto['corrispettivo'] = '999999';
+        $r = peepRispostaCalcolo(self::edificio1(), $comparto, self::omi1(), 1.946, 120.0, self::istanteRiferimento());
+
+        self::assertSame(0.0, $r['k_riscatto']);
+        self::assertSame(0.0, $r['k_affrancazione']);
+    }
+
+    public function testDataConvenzioneNonValida(): void
+    {
+        $comparto = self::comparto1();
+        $comparto['data_convenzione'] = '0000-00-00';
+        $r = peepRispostaCalcolo(self::edificio1(), $comparto, self::omi1(), null, 120.0, self::istanteRiferimento());
+
+        self::assertNull($r['data_convenzione']);
+        self::assertSame(0.0, $r['k_affrancazione']);
+    }
 }
