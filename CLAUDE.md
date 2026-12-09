@@ -52,6 +52,7 @@ docker compose pull                                           # aggiorna immagin
 ```
 src/                        # Apache DocumentRoot
 ├── index.php               # Calcolatore pubblico (form + formula)
+├── api_omi.php / api_peep.php # API JSON (PEEP solo con PEEP_ENABLED=true)
 ├── login.php / logout.php  # Autenticazione admin
 ├── robots.php / sitemap.php# SEO dinamico (rewrite via .htaccess)
 ├── includes/
@@ -81,6 +82,13 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 - **Valore OMI:** min, medio o max in base alla configurazione della zona
 - **Montesilvano:** logica speciale → VMR = 20% del valore OMI, con deduzione opzionale costi adeguamento
 - **Unica implementazione:** `src/includes/calcolo.php` (`valoreOmi`, `calcolaValoreVenale`, `valoreRiscatto`), usata da `index.php` e `api_omi.php` — mai duplicare la formula. Medio = (min+max)/2 **senza arrotondamento** (fino a v2.5.0 l'API arrotondava all'intero). API: `oneri_adattamento=1` opzionale, `VALORE` = valore unitario €/m²
+
+### Modulo PEEP (opzionale, `PEEP_ENABLED`)
+
+- `api_peep.php` = API del simulatore form.io del sito (riscatto/affrancazione aree PEEP), contratto identico al legacy `servizi…/api/peep.php` (chiavi testate in `tests/PeepTest.php`). Formula pura in `src/includes/peep.php`, DB e schema runtime (`peepSchema()`, tabelle `peep_*`) in `peep_db.php`; lettura OMI condivisa con `api_omi.php` in `omi_lookup.php`
+- Correzioni normative rispetto al legacy (CRVs DM 151/2020, ATC ≤ durata, niente arrotondamenti intermedi): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. Il ×0,75 è una scelta interpretativa in attesa dell'ufficio
+- Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
+- `.github/scripts/peep-confronto.php <legacy> <nuovo>`: confronto su tutti gli edifici, exit 1 su differenze non attese
 
 ## Database
 
@@ -169,4 +177,4 @@ Lo schema DB è incluso nell'immagine `db` (non serve bind mount su `initdb/`).
 
 ## Versione
 
-Attuale: **2.6.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.
+Attuale: **3.0.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.

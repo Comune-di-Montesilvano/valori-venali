@@ -111,4 +111,24 @@ final class CalcoloTest extends TestCase
         self::assertEqualsWithDelta(81.0, valoreRiscatto(180.0, 0.9, 0.5), self::DELTA);
         self::assertEqualsWithDelta(180.0, valoreRiscatto(180.0, 1.0, 1.0), self::DELTA);
     }
+
+    public function testArrotondaImportoSulMezzoCentesimo(): void
+    {
+        // In binario 65,1 × 0,45 = 29,29499…: round() di PHP ≥ 8.4 dà 29,29,
+        // il valore decimale 29,295 va a 29,30
+        self::assertSame(29.3, arrotondaImporto(65.1 * 0.60 * 0.75));
+        self::assertSame(45.23, arrotondaImporto(100.5 * 0.60 * 0.75));
+        self::assertSame(1.01, arrotondaImporto(1.005));
+        self::assertSame(-1.01, arrotondaImporto(-1.005));
+        self::assertSame(0.676, arrotondaImporto((99 - 11691 / 365) / 99, 3));
+        self::assertSame(186.62, arrotondaImporto(186.62));
+    }
+
+    public function testFormattaImporto(): void
+    {
+        // number_format() ha lo stesso problema di round()
+        self::assertSame('29,30', formattaImporto(65.1 * 0.45));
+        self::assertSame('1.234.567,89', formattaImporto(1234567.885));
+        self::assertSame('0,7333', formattaImporto(0.73333, 4));
+    }
 }

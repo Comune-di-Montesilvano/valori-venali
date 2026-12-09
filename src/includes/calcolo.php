@@ -22,6 +22,24 @@ const VALORE_OMI_MEDIO = 2;
 const VALORE_OMI_MAX   = 3;
 
 /**
+ * Arrotondamento decimale "half up" degli importi. round() e number_format()
+ * di PHP ≥ 8.4 lavorano sul valore binario: 65,1 × 0,45 = 29,29499… → 29,29
+ * invece di 29,30. Il pre-arrotondamento a 9 decimali ripristina il valore
+ * decimale atteso; gli importi restano ben sotto le 15 cifre significative
+ * del double.
+ */
+function arrotondaImporto(float $valore, int $decimali = 2): float
+{
+    return round(round($valore, 9), $decimali);
+}
+
+/** Importo per la pagina, formato italiano (1.234,56), arrotondato con arrotondaImporto() */
+function formattaImporto(float $valore, int $decimali = 2): string
+{
+    return number_format(arrotondaImporto($valore, $decimali), $decimali, ',', '.');
+}
+
+/**
  * Valore OMI di riferimento (€/mq) dalla riga valori_omi: minimo, massimo o
  * media tra i due (qualsiasi tipo diverso da min/max vale come medio).
  * null se il valore richiesto manca (min/max NULL nel DB): il chiamante lo
