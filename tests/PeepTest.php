@@ -41,6 +41,24 @@ final class PeepTest extends TestCase
         self::assertSame(0.676, peepArrotonda((99 - 11691 / 365) / 99, 3));
     }
 
+    // ── JSON della risposta ─────────────────────────────────────────────
+
+    public function testJsonConTestoNonUtf8NonSiSvuota(): void
+    {
+        // Dati importati da latin1: json_encode() darebbe false → 200 vuoto
+        $json = peepJson([['denominazione' => "CONDOMINIO \xE8", 'k_riscatto' => 1.5]]);
+
+        $dati = json_decode($json, true);
+        self::assertIsArray($dati);
+        self::assertSame(1.5, $dati[0]['k_riscatto']);
+        self::assertStringStartsWith('CONDOMINIO ', $dati[0]['denominazione']);
+    }
+
+    public function testJsonSlashNonEscapati(): void
+    {
+        self::assertSame('{"periodo":"Semestre 2026/1"}', peepJson(['periodo' => 'Semestre 2026/1']));
+    }
+
     // ── Valore al mq ────────────────────────────────────────────────────
 
     public function testValoreMqEdificio1(): void

@@ -247,3 +247,16 @@ function peepRispostaCalcolo(
         'forced'                          => (int) ($edificio['flag_k_riscatto_forzato'] ?? 0),
     ];
 }
+
+/**
+ * JSON delle risposte dell'API PEEP. Testo non UTF-8 (dati importati da latin1)
+ * sostituito con U+FFFD invece di far fallire json_encode(), che darebbe una
+ * risposta vuota e romperebbe il simulatore senza segnalarlo.
+ */
+function peepJson(mixed $dati): string
+{
+    return json_encode(
+        $dati,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+    );
+}

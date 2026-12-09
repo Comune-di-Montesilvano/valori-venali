@@ -22,7 +22,7 @@ header('Content-Type: application/json; charset=utf-8');
 function peepRispondi(int $codice, $dati): never
 {
     http_response_code($codice);
-    echo json_encode($dati, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo peepJson($dati);
     exit;
 }
 
