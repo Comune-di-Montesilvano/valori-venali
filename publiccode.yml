@@ -2,7 +2,7 @@ publiccodeYmlVersion: "0"
 name: Valori Venali Aree Fabbricabili
 url: https://github.com/Comune-di-Montesilvano/valori-venali
 landingURL: https://valorivenali.comune.montesilvano.pe.it/
-softwareVersion: 3.3.0
+softwareVersion: 3.4.0
 releaseDate: 2026-12-10
 platforms:
   - web
