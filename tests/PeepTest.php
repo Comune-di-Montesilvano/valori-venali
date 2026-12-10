@@ -116,22 +116,38 @@ final class PeepTest extends TestCase
         self::assertSame(99, $a['durata_convenzione']);
         self::assertEqualsWithDelta(45042.11, $a['costo_riscatto'], self::DELTA);
         self::assertEqualsWithDelta(22521.055, $a['riscatto_abbattuto'], self::DELTA);
-        self::assertEqualsWithDelta(0.676, $a['coefficiente_riduzione'], self::DELTA);
-        // Correzione 1: CRVs = CRV × 0,5 (superficie, 60-99 anni)
-        self::assertSame(0.5, $a['coefficiente_superficie']);
-        // Legacy: 15.235,04 (senza CRVs, con riscatto non corretto)
-        self::assertEqualsWithDelta(7617.33, $a['corrispettivo'], self::DELTA);
+        // Vetustà trentennale: 32 anni trascorsi, ma oltre 30 conta sempre 30 → (99 − 30) / 99
+        self::assertEqualsWithDelta(0.697, $a['coefficiente_riduzione'], self::DELTA);
+        // CRVs (DM 151/2020 art. 1 c. 3) non si applica più: ufficio, 10/12/2026
+        self::assertSame(1.0, $a['coefficiente_superficie']);
+        // 45042,11 × 0,5 × 69/99 (legacy: 15.235,04 con ATC reale e riscatto non corretto)
+        self::assertSame(15696.49, $a['corrispettivo']);
     }
 
-    public function testCrvsNonSuperficieODurataFuoriRange(): void
+    public function testNessunCrvs(): void
     {
         $conv = self::roma('2000-01-01');
         $oggi = self::roma('2010-01-01');
 
-        self::assertSame(1.0, peepAffrancazione(1000.0, $conv, $oggi, 99, false)['coefficiente_superficie']);
-        self::assertSame(1.0, peepAffrancazione(1000.0, $conv, $oggi, 50, true)['coefficiente_superficie']);
-        self::assertSame(1.0, peepAffrancazione(1000.0, $conv, $oggi, 100, true)['coefficiente_superficie']);
-        self::assertSame(0.5, peepAffrancazione(1000.0, $conv, $oggi, 60, true)['coefficiente_superficie']);
+        foreach ([[99, false], [50, true], [100, true], [60, true], [99, true]] as [$durata, $superficie]) {
+            self::assertSame(1.0, peepAffrancazione(1000.0, $conv, $oggi, $durata, $superficie)['coefficiente_superficie']);
+        }
+    }
+
+    public function testVetustaTrentennale(): void
+    {
+        // Fino a 30 anni conta l'età reale: 10 anni → (99 − 10) / 99
+        $dieci = peepAffrancazione(1000.0, self::roma('2000-01-01'), self::roma('2010-01-01'), 99, true);
+        self::assertSame(arrotondaImporto(1000.0 * 0.5 * (99 - 3653 / 365) / 99), $dieci['corrispettivo']);
+
+        // Da 30 anni in poi sempre 30: 76 anni → 69/99, non (99 − 76)/99
+        $vecchia = peepAffrancazione(1000.0, self::roma('1950-01-01'), self::roma('2026-01-01'), 99, true);
+        self::assertSame(arrotondaImporto(1000.0 * 0.5 * 69 / 99), $vecchia['corrispettivo']);
+        self::assertSame(0.697, $vecchia['coefficiente_riduzione']);
+
+        // Solo per le convenzioni in diritto di superficie di 99 anni
+        $proprieta = peepAffrancazione(1000.0, self::roma('1950-01-01'), self::roma('2026-01-01'), 99, false);
+        self::assertSame(arrotondaImporto(1000.0 * 0.5 * (99 - 27759 / 365) / 99), $proprieta['corrispettivo']);
     }
 
     public function testConvenzioneScadutaAffrancazioneZero(): void
@@ -244,7 +260,7 @@ final class PeepTest extends TestCase
         $r = self::risposta1();
 
         self::assertEqualsWithDelta(45.04211, $r['k_riscatto'], self::DELTA);
-        self::assertEqualsWithDelta(7.61733, $r['k_affrancazione'], self::DELTA);
+        self::assertEqualsWithDelta(15.69649, $r['k_affrancazione'], self::DELTA); // 45042,11 × 0,5 × 69/99
         self::assertSame('Semestre 2026/1', $r['omi_semestre']);
         self::assertEqualsWithDelta(1360.0, $r['superficie_area'], self::DELTA);
         self::assertEqualsWithDelta(81.0, $r['valore_area_mq'], self::DELTA);
@@ -257,7 +273,7 @@ final class PeepTest extends TestCase
         self::assertSame('06-12-1994', $r['data_convenzione']);
         self::assertEqualsWithDelta(11691.0, $r['giorni_differenza'], self::DELTA);
         self::assertSame(99, $r['durata_convenzione']);
-        self::assertEqualsWithDelta(0.676, $r['riduzione_anni_residui'], self::DELTA);
+        self::assertEqualsWithDelta(0.697, $r['riduzione_anni_residui'], self::DELTA);
         self::assertSame(120.0, $r['importo_diritti']);
         self::assertSame(1, $r['diritto_superficie']);
         self::assertSame(0, $r['forced']);

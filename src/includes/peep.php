@@ -10,31 +10,36 @@
  *
  * Corrispettivo per la rimozione dei vincoli (c. 49-bis, DM MEF 151/2020 art. 1):
  *   CRV  = Cc.48 × 0,5 × (ADC − ATC) / ADC        ATC limitato a [0, ADC]
- *   CRVs = CRV × 0,5  se diritto di superficie con durata 60-99 anni
+ *   Convenzioni in diritto di superficie di 99 anni: ATC al massimo 30
+ *   (vetustà trentennale, art. 6 del modello di convenzione regionale), quindi
+ *   il coefficiente non scende sotto 69/99.
+ *   Il CRVs (× 0,5, DM 151/2020 art. 1 c. 3) non si applica: superato dalle
+ *   modifiche all'art. 31 del DL 21/2022 (L. 51/2022). Conferma dell'ufficio
+ *   del 10/12/2026.
  *
  * Il valore dell'area al mq viene dalla formula del valore venale
  * (calcolo.php, calcolaValoreVenale): mai duplicarla qui.
  *
  * Correzioni rispetto al software legacy (spec 2026-12-09-modulo-peep-design.md):
- * CRVs, ATC limitato alla durata, nessun arrotondamento intermedio degli oneri.
+ * ATC limitato alla durata e vetustà trentennale, nessun arrotondamento
+ * intermedio degli oneri.
  */
 
 /** Cambio lire/euro: gli oneri delle convenzioni storiche sono in lire/mq */
 const PEEP_LIRE_PER_EURO = 1936.27;
 /**
  * Riduzione del 25% dell'art. 37 c. 1, secondo periodo, DPR 327/2001
- * (espropri per "interventi di riforma economico-sociale"). Scelta
- * interpretativa del legacy, mantenuta in attesa dell'ufficio.
+ * (espropri per "interventi di riforma economico-sociale"): Cc.48 = 60% ×
+ * (75% × valore venale). Confermata dall'ufficio il 10/12/2026.
  */
 const PEEP_PERCENTUALE_VALORE_VENALE = 0.75;
 /** 60% del valore: L. 448/1998 art. 31 c. 48 */
 const PEEP_ABBATTIMENTO_VALORE = 0.60;
 /** 50% del corrispettivo c. 48: DM MEF 151/2020 art. 1 c. 1-2 */
 const PEEP_QUOTA_AFFRANCAZIONE = 0.5;
-/** CRVs: DM MEF 151/2020 art. 1 c. 3 */
-const PEEP_COEFF_SUPERFICIE = 0.5;
-const PEEP_DURATA_SUPERFICIE_MIN = 60;
-const PEEP_DURATA_SUPERFICIE_MAX = 99;
+/** Vetustà trentennale: oltre 30 anni dalla convenzione conta sempre 30 (convenzioni di 99 anni) */
+const PEEP_VETUSTA_MAX_ANNI = 30;
+const PEEP_DURATA_VETUSTA = 99;
 
 /**
  * Valore dell'area al mq: valore venale unitario (VMR × destinazione ×
@@ -100,15 +105,16 @@ function peepAffrancazione(
     $tsCalcolo = $dataCalcolo->getTimestamp();
     $giorni = round(($tsCalcolo - $tsConvenzione) / 86400);
     $atc = min(max($giorni / 365, 0.0), max($durata, 0));
+    // convenzione scaduta: nessun vincolo da rimuovere (resta 0 anche con la vetustà)
+    $atcVetusta = $dirittoSuperficie && $durata === PEEP_DURATA_VETUSTA && $atc < $durata
+        ? min($atc, PEEP_VETUSTA_MAX_ANNI)
+        : $atc;
 
-    $coeffSuperficie = $dirittoSuperficie
-        && $durata >= PEEP_DURATA_SUPERFICIE_MIN
-        && $durata <= PEEP_DURATA_SUPERFICIE_MAX
-        ? PEEP_COEFF_SUPERFICIE
-        : 1.0;
+    // CRVs non più applicato: chiave mantenuta a 1 per il contratto dell'API
+    $coeffSuperficie = 1.0;
 
-    $riduzione = $durata > 0 ? ($durata - $atc) / $durata : 0.0;
-    $corrispettivo = $riscattoNetto * PEEP_QUOTA_AFFRANCAZIONE * $riduzione * $coeffSuperficie;
+    $riduzione = $durata > 0 ? ($durata - $atcVetusta) / $durata : 0.0;
+    $corrispettivo = $riscattoNetto * PEEP_QUOTA_AFFRANCAZIONE * $riduzione;
 
     return [
         'data_convenzione'        => $tsConvenzione,

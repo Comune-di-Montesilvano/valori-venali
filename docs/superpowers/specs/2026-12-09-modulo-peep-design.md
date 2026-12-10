@@ -109,9 +109,15 @@ Verificate sui testi vigenti (Normattiva: DM MEF 28/09/2020 n. 151; L. 448/1998
 art. 31, testo in vigore dal 21-5-2022). Il risultato del legacy **non** è il
 riferimento dove contraddice la norma:
 
-1. **CRVs** (DM 151/2020 art. 1 c. 3): per convenzioni in diritto di superficie
-   con durata 60-99 anni l'affrancazione si moltiplica ulteriormente per 0,5.
-   Il legacy non lo applica.
+1. ~~**CRVs** (DM 151/2020 art. 1 c. 3): × 0,5 per diritto di superficie 60-99
+   anni.~~ **Ritirata il 10/12/2026** su indicazione dell'ufficio: il c. 3 si
+   riferiva alla metodologia precedente (calcolo sui mc) ed è superato dalle
+   modifiche all'art. 31 (DL 21/2022, L. 51/2022). Applicata in v3.0.0-v3.1.1.
+1-bis. **Vetustà trentennale** (art. 6 del modello di convenzione regionale,
+   indicazione dell'ufficio del 10/12/2026): per le convenzioni in diritto di
+   superficie di 99 anni, oltre 30 anni dalla convenzione l'ATC vale sempre 30,
+   quindi il coefficiente (99 − ATC)/99 non scende sotto 69/99. Convenzione
+   scaduta (ATC ≥ durata): affrancazione 0.
 2. **ATC limitato alla durata** (DM 151/2020 art. 1 c. 2, "fino alla durata
    massima della convenzione"): ATC = min(anni trascorsi, durata), quindi
    affrancazione ≥ 0. Il legacy la rende negativa.
@@ -121,9 +127,10 @@ riferimento dove contraddice la norma:
 4. **Comparti non in diritto di superficie** (`riscatto = 0`): `k_riscatto = 0`
    (il form lo addebiterebbe). Il corrispettivo c. 48 resta la base dell'affrancazione.
 5. **×0,75** (riduzione 25% art. 37 c. 1 secondo periodo DPR 327/2001, per
-   "interventi di riforma economico-sociale"): **mantenuta** come scelta
-   interpretativa in attesa dell'ufficio; il riferimento corretto è DPR
-   **327**/2001 (il parametro legacy cita il 380).
+   "interventi di riforma economico-sociale"): **confermata** dall'ufficio il
+   10/12/2026 (Cc.48 = 60% × 75% × valore venale, una sola volta sul valore
+   del terreno edificabile); il riferimento corretto è DPR **327**/2001 (il
+   parametro legacy cita il 380).
 6. Tetti 5.000/10.000 €: non più vigenti (DL 21/2022), nessuna azione.
 
 Il confronto con il legacy deve mostrare differenze solo su affrancazione (1, 2),
