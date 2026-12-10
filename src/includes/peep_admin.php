@@ -247,6 +247,39 @@ function peepValidaComparto(array $post, array $idDestinazioni = []): array
     return ['dati' => $dati, 'errori' => $errori];
 }
 
+/** Corrispettivo plausibile (lire/mq) per i comparti in diritto di superficie: fuori = probabile errore di battitura */
+const PEEP_LIRE_MQ_MIN = 500.0;
+const PEEP_LIRE_MQ_MAX = 30000.0;
+
+/**
+ * Dati dei comparti da verificare: corrispettivo fuori dall'intervallo
+ * plausibile (entra nel calcolo degli oneri) e superficie del comparto minore
+ * delle aree dei suoi edifici. Il controllo sul totale per 50 millesimi non li
+ * vede quando il totale resta in soglia (es. 7,05 lire/mq invece di 7.050).
+ *
+ * @param iterable<array<string, mixed>> $comparti con superficie_edifici (somma delle aree, null se senza edifici)
+ * @return list<string>
+ */
+function peepAnomalieComparti(iterable $comparti): array
+{
+    $elenco = [];
+    foreach ($comparti as $c) {
+        $corrispettivo = (float) $c['corrispettivo'];
+        if ((int) $c['riscatto'] === 1 && ($corrispettivo < PEEP_LIRE_MQ_MIN || $corrispettivo > PEEP_LIRE_MQ_MAX)) {
+            $elenco[] = $c['descrizione'] . ': corrispettivo ' . formattaImporto($corrispettivo)
+                . " lire/mq fuori dall'intervallo plausibile ("
+                . number_format(PEEP_LIRE_MQ_MIN, 0, ',', '.') . '-' . number_format(PEEP_LIRE_MQ_MAX, 0, ',', '.') . ')';
+        }
+        $edifici = $c['superficie_edifici'] ?? null;
+        if ($edifici !== null && (int) $c['superficie'] < (int) $edifici) {
+            $elenco[] = $c['descrizione'] . ': superficie del comparto (' . number_format((int) $c['superficie'], 0, ',', '.')
+                . ' mq) minore delle aree dei suoi edifici (' . number_format((int) $edifici, 0, ',', '.') . ' mq)';
+        }
+    }
+
+    return $elenco;
+}
+
 /**
  * Comparti senza zona PRG o con una zona che non esiste più nel calcolatore.
  *

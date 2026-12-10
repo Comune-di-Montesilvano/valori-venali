@@ -496,4 +496,37 @@ final class PeepAdminTest extends TestCase
             peepCompartiSenzaZona($comparti, [107, 111])
         );
     }
+
+    // ── Controlli sui dati dei comparti ──────────────────────────────────
+
+    public function testCompartoCorrispettivoFuoriIntervallo(): void
+    {
+        $comparti = [
+            ['descrizione' => 'Ok', 'riscatto' => 1, 'corrispettivo' => '3314.15', 'superficie' => '30753', 'superficie_edifici' => '2745'],
+            ['descrizione' => 'Basso', 'riscatto' => 1, 'corrispettivo' => '7.05', 'superficie' => '9000', 'superficie_edifici' => '1825'],
+            ['descrizione' => 'Zero', 'riscatto' => 1, 'corrispettivo' => '0.00', 'superficie' => '1934', 'superficie_edifici' => '210'],
+            ['descrizione' => 'Alto', 'riscatto' => 1, 'corrispettivo' => '58000', 'superficie' => '2940', 'superficie_edifici' => '367'],
+            ['descrizione' => 'Proprieta', 'riscatto' => 0, 'corrispettivo' => '0', 'superficie' => '100', 'superficie_edifici' => '100'],
+        ];
+
+        self::assertSame([
+            "Basso: corrispettivo 7,05 lire/mq fuori dall'intervallo plausibile (500-30.000)",
+            "Zero: corrispettivo 0,00 lire/mq fuori dall'intervallo plausibile (500-30.000)",
+            "Alto: corrispettivo 58.000,00 lire/mq fuori dall'intervallo plausibile (500-30.000)",
+        ], peepAnomalieComparti($comparti));
+    }
+
+    public function testCompartoSuperficieMinoreDegliEdifici(): void
+    {
+        $comparti = [
+            ['descrizione' => 'Piccolo', 'riscatto' => 1, 'corrispettivo' => '9492.03', 'superficie' => '30', 'superficie_edifici' => '1400'],
+            ['descrizione' => 'Vuoto', 'riscatto' => 1, 'corrispettivo' => '3007', 'superficie' => '0', 'superficie_edifici' => '2607'],
+            ['descrizione' => 'SenzaEdifici', 'riscatto' => 1, 'corrispettivo' => '3007', 'superficie' => '0', 'superficie_edifici' => null],
+        ];
+
+        self::assertSame([
+            'Piccolo: superficie del comparto (30 mq) minore delle aree dei suoi edifici (1.400 mq)',
+            'Vuoto: superficie del comparto (0 mq) minore delle aree dei suoi edifici (2.607 mq)',
+        ], peepAnomalieComparti($comparti));
+    }
 }
