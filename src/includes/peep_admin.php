@@ -77,6 +77,17 @@ function peepInteroPositivo(mixed $valore): ?int
     return $numero !== null && $numero >= 1 && $numero <= PEEP_INT_MAX ? $numero : null;
 }
 
+/**
+ * Lunghezza in caratteri di un testo UTF-8, null se non è UTF-8 valido.
+ * Niente mb_strlen(): php:8.6-apache non include più mbstring.
+ */
+function peepLunghezza(string $testo): ?int
+{
+    $n = preg_match_all('/./su', $testo);
+
+    return $n === false ? null : $n;
+}
+
 /** Testo da POST (null se non stringa) */
 function peepTesto(mixed $valore): ?string
 {
@@ -179,8 +190,9 @@ function peepValidaComparto(array $post): array
     foreach (['descrizione' => 250, 'lotto' => 250, 'ubicazione' => 250, 'costruttore' => 250,
               'notaio' => 100, 'repertorio' => 100, 'raccolta' => 100] as $campo => $max) {
         $testo = peepTesto($post[$campo] ?? '');
-        if ($testo === null || mb_strlen($testo) > $max) {
-            $errori[] = "Campo $campo non valido (massimo $max caratteri).";
+        $lunghezza = $testo === null ? null : peepLunghezza($testo);
+        if ($testo === null || $lunghezza === null || $lunghezza > $max) {
+            $errori[] = "Campo $campo non valido (massimo $max caratteri, testo UTF-8).";
             $testo = '';
         }
         $dati[$campo] = $testo;
@@ -242,8 +254,9 @@ function peepValidaEdificio(array $post): array
 
     foreach (['denominazione' => 50, 'protocollo' => 50, 'titoli_edilizi' => 65535] as $campo => $max) {
         $testo = peepTesto($post[$campo] ?? '');
-        if ($testo === null || mb_strlen($testo) > $max) {
-            $errori[] = "Campo $campo non valido (massimo $max caratteri).";
+        $lunghezza = $testo === null ? null : peepLunghezza($testo);
+        if ($testo === null || $lunghezza === null || $lunghezza > $max) {
+            $errori[] = "Campo $campo non valido (massimo $max caratteri, testo UTF-8).";
             $testo = '';
         }
         $dati[$campo] = $testo;

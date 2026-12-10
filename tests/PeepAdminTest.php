@@ -431,4 +431,28 @@ final class PeepAdminTest extends TestCase
         self::assertSame(1.002477, $nuove[0]['indice']);
         self::assertSame(['anno' => 2026, 'mese' => 11, 'indice' => 1.0], $nuove[1]);
     }
+
+    // ── Lunghezza dei testi senza mbstring (assente da php:8.6-apache) ──
+
+    public function testLunghezzaInCaratteri(): void
+    {
+        self::assertSame(7, peepLunghezza('Società'));
+        self::assertSame(0, peepLunghezza(''));
+        self::assertSame(3, peepLunghezza('€€€'));
+        self::assertNull(peepLunghezza("Societ\xE0")); // latin1: non UTF-8
+    }
+
+    public function testTestoNonUtf8RifiutatoSenzaEccezione(): void
+    {
+        $errori = peepValidaComparto(['costruttore' => "HABITAT Societ\xE0"] + self::compartoValido())['errori'];
+
+        self::assertStringContainsString('costruttore', implode(' ', $errori));
+    }
+
+    public function testTestoAccentatoAlLimite(): void
+    {
+        // 250 caratteri accentati = 500 byte: ammessi, il limite è in caratteri
+        self::assertSame([], peepValidaComparto(['costruttore' => str_repeat('à', 250)] + self::compartoValido())['errori']);
+        self::assertNotSame([], peepValidaComparto(['costruttore' => str_repeat('à', 251)] + self::compartoValido())['errori']);
+    }
 }

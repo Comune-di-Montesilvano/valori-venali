@@ -4,7 +4,7 @@ Strumento web per il calcolo dei valori venali delle aree fabbricabili, ad uso d
 
 ## Stack
 
-- **Backend:** PHP 8.5, Apache 2.4
+- **Backend:** PHP 8.6 (`php:8.6-apache`: **senza mbstring**, niente `mb_*`; lunghezze UTF-8 con `peepLunghezza()`), Apache 2.4
 - **Database:** MariaDB 11 (custom image con initdb embedded)
 - **Frontend:** Bootstrap Italia (versione in `package.json`, **self-hosted**: installato via npm in uno stage del Dockerfile, servito da Apache su `/assets/bootstrap-italia` via `Alias` a `/opt/assets` — fuori dal DocumentRoot, così il bind mount di `src/` in dev non lo nasconde). Font locali via `window.__PUBLIC_PATH__` + `bootstrap.loadFonts()`. Nessun CDN/Google Fonts (GDPR: niente IP dei cittadini a terzi)
 - **Infra:** Docker Compose (named volumes, no bind mount)
@@ -181,4 +181,4 @@ Lo schema DB è incluso nell'immagine `db` (non serve bind mount su `initdb/`).
 
 ## Versione
 
-Attuale: **3.2.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.
+Attuale: **3.2.1** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.
