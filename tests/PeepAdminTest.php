@@ -455,4 +455,45 @@ final class PeepAdminTest extends TestCase
         self::assertSame([], peepValidaComparto(['costruttore' => str_repeat('à', 250)] + self::compartoValido())['errori']);
         self::assertNotSame([], peepValidaComparto(['costruttore' => str_repeat('à', 251)] + self::compartoValido())['errori']);
     }
+
+    // ── Zona PRG (destinazione urbanistica) del comparto ─────────────────
+
+    public function testCompartoSenzaZonaValeNull(): void
+    {
+        $esito = peepValidaComparto(['id_destinazione' => ''] + self::compartoValido(), [107, 111]);
+
+        self::assertSame([], $esito['errori']);
+        self::assertNull($esito['dati']['id_destinazione']);
+    }
+
+    public function testCompartoConZonaEsistente(): void
+    {
+        $esito = peepValidaComparto(['id_destinazione' => '107'] + self::compartoValido(), [107, 111]);
+
+        self::assertSame([], $esito['errori']);
+        self::assertSame(107, $esito['dati']['id_destinazione']);
+    }
+
+    public function testCompartoConZonaInesistenteRifiutato(): void
+    {
+        $esito = peepValidaComparto(['id_destinazione' => '999'] + self::compartoValido(), [107, 111]);
+
+        self::assertNotSame([], $esito['errori']);
+        self::assertNull($esito['dati']['id_destinazione']);
+        self::assertNotSame([], peepValidaComparto(['id_destinazione' => 'C2'] + self::compartoValido(), [107])['errori']);
+    }
+
+    public function testCompartiSenzaZona(): void
+    {
+        $comparti = [
+            ['descrizione' => 'PEEP n. 1', 'id_destinazione' => null],
+            ['descrizione' => 'PEEP n. 2', 'id_destinazione' => '107'],
+            ['descrizione' => 'PEEP n. 3', 'id_destinazione' => '999'],
+        ];
+
+        self::assertSame(
+            ['PEEP n. 1 (zona PRG da indicare)', 'PEEP n. 3 (zona PRG inesistente)'],
+            peepCompartiSenzaZona($comparti, [107, 111])
+        );
+    }
 }

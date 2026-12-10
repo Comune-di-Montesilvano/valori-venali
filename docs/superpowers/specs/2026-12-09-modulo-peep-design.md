@@ -132,6 +132,12 @@ riferimento dove contraddice la norma:
    del terreno edificabile); il riferimento corretto è DPR **327**/2001 (il
    parametro legacy cita il 380).
 6. Tetti 5.000/10.000 €: non più vigenti (DL 21/2022), nessuna azione.
+7. **Valore dell'area = terreno edificabile "puro"** (ufficio, 10/12/2026): non
+   la destinazione "Aree PEEP" (0,30, già un valore per edificazione PEEP: la
+   riduzione si sarebbe applicata due volte), ma il valore del calcolatore
+   pubblico per il foglio dell'edificio e la **zona PRG del comparto**
+   (`peep_comparti.id_destinazione`, v3.3.0). Zona NULL → destinazione PEEP di
+   Impostazioni (provvisoria) + segnalazione nei controlli.
 
 Il confronto con il legacy deve mostrare differenze solo su affrancazione (1, 2),
 oneri/riscatto per arrotondamento (3) e `k_riscatto` dei comparti non in

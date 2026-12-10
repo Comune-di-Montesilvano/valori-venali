@@ -184,15 +184,31 @@ if docker exec smoke-app test -f /var/www/html/admin/peep_edifici.php; then
   fi
   # Salvataggio vero di un comparto con testo accentato: esercita la validazione
   # sull'immagine (php:8.6-apache senza mbstring dava 500 solo qui)
+  # initdb non carica destinazioni: ne crea una per la zona PRG del comparto
+  zona="$(docker exec smoke-db mariadb -uroot -psmoke-root valori_venali -N -e "
+    INSERT INTO omi_destinazione_urbanistica (destinazione, coefficiente_destinazione, Cod_Tip, Stato, Valore)
+      VALUES ('SMOKE-ZONA', 0.45, '21', 'NORMALE', 2);
+    SELECT LAST_INSERT_ID();")" || true
   code="$(curl -s -o smoke-admin.out -w '%{http_code}' -b "$jar" \
     --data-urlencode "csrf_token=$token" --data 'costruttore=Societ%C3%A0%20di%20prova' \
     --data 'descrizione=Smoke&ubicazione=&lotto=&data_convenzione=1985-03-04&durata=99&riscatto=1' \
     --data 'corrispettivo=1000&superficie=100&notaio=&repertorio=&raccolta=' \
+    --data-urlencode "id_destinazione=$zona" \
     "$BASE/admin/peep_comparti.php")"
   if [ "$code" = 302 ]; then
     echo "OK   302 salvataggio comparto (POST /admin/peep_comparti.php)"
   else
     echo "FAIL $code salvataggio comparto"; grep -o 'alert-danger[^<]*<[^<]*' smoke-admin.out | head -3; fail=1
+  fi
+  # Zona PRG del comparto (v3.3.0): solo se l'immagine ha la colonna
+  if docker exec smoke-app grep -q id_destinazione /var/www/html/includes/peep_db.php; then
+    salvata="$(docker exec smoke-db mariadb -uroot -psmoke-root valori_venali -N -e \
+      "SELECT id_destinazione FROM peep_comparti ORDER BY id_comparto DESC LIMIT 1")" || true
+    if [ -n "$zona" ] && [ "$salvata" = "$zona" ]; then
+      echo "OK   zona PRG del comparto salvata"
+    else
+      echo "FAIL zona PRG del comparto (attesa '$zona', salvata '$salvata')"; fail=1
+    fi
   fi
   rm -f "$jar" smoke-admin.out
 else

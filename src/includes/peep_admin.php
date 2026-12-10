@@ -180,9 +180,10 @@ function peepParseIstatCsv(string $csv): array
 
 /**
  * @param array<string, mixed> $post
+ * @param list<int>            $idDestinazioni zone PRG ammesse (omi_destinazione_urbanistica)
  * @return array{dati: array<string, mixed>, errori: list<string>}
  */
-function peepValidaComparto(array $post): array
+function peepValidaComparto(array $post, array $idDestinazioni = []): array
 {
     $errori = [];
     $dati = [];
@@ -231,7 +232,41 @@ function peepValidaComparto(array $post): array
     }
     $dati['riscatto'] = $riscatto === 1 ? 1 : 0;
 
+    // Zona PRG: vuota = non ancora indicata (si usa la destinazione PEEP di Impostazioni)
+    $dati['id_destinazione'] = null;
+    $zona = $post['id_destinazione'] ?? '';
+    if ($zona !== '') {
+        $idZona = peepInteroPositivo($zona);
+        if ($idZona === null || !in_array($idZona, $idDestinazioni, true)) {
+            $errori[] = 'Zona PRG (destinazione urbanistica) non valida: sceglila dall\'elenco.';
+        } else {
+            $dati['id_destinazione'] = $idZona;
+        }
+    }
+
     return ['dati' => $dati, 'errori' => $errori];
+}
+
+/**
+ * Comparti senza zona PRG o con una zona che non esiste più nel calcolatore.
+ *
+ * @param iterable<array<string, mixed>> $comparti
+ * @param list<int>                      $idDestinazioni
+ * @return list<string>
+ */
+function peepCompartiSenzaZona(iterable $comparti, array $idDestinazioni): array
+{
+    $elenco = [];
+    foreach ($comparti as $c) {
+        $id = $c['id_destinazione'] ?? null;
+        if ($id === null || $id === '') {
+            $elenco[] = $c['descrizione'] . ' (zona PRG da indicare)';
+        } elseif (!in_array((int) $id, $idDestinazioni, true)) {
+            $elenco[] = $c['descrizione'] . ' (zona PRG inesistente)';
+        }
+    }
+
+    return $elenco;
 }
 
 /**

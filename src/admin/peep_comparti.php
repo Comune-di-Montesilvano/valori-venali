@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } else {
         $id = peepIntero($_POST['id_comparto'] ?? '');
-        $esito = peepValidaComparto($_POST);
+        $esito = peepValidaComparto($_POST, peepIdDestinazioni());
         if ($id !== null && $id > 0 && peepComparto($id) === null) {
             $esito['errori'][] = "Il comparto non esiste più (eliminato da un'altra pagina?): salvalo come nuovo.";
             $id = null;
@@ -59,6 +59,7 @@ if ($form === null && isset($_GET['id'])) {
 }
 
 $comparti = peepComparti();
+$destinazioni = peepDestinazioni();
 
 $isAdmin = true;
 $pageTitle = 'PEEP – Comparti';
@@ -123,6 +124,19 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
               <option value="0" <?= (string) ($form['riscatto'] ?? '1') === '0' ? 'selected' : '' ?>>Proprietà</option>
             </select>
           </div>
+          <div class="col-md-12">
+            <label class="form-label fw-semibold" for="id_destinazione">Zona PRG (destinazione urbanistica)</label>
+            <select class="form-select" id="id_destinazione" name="id_destinazione">
+              <option value="">— da indicare (provvisoriamente: destinazione PEEP di Impostazioni) —</option>
+              <?php foreach ($destinazioni as $d): ?>
+                <option value="<?= (int) $d['id_destinazione'] ?>" <?= (string) ($form['id_destinazione'] ?? '') === (string) $d['id_destinazione'] ? 'selected' : '' ?>>
+                  <?= htmlspecialchars((string) $d['destinazione']) ?> (coeff. <?= htmlspecialchars(formattaImporto((float) $d['coefficiente_destinazione'], 4)) ?>)
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <div class="form-text">Zona del terreno edificabile "puro", come nel calcolatore pubblico: il valore dell'area
+              è quello del calcolatore per il foglio dell'edificio e questa zona, poi ridotto del 25% e preso al 60%.</div>
+          </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold" for="corrispettivo">Corrispettivo (lire/mq)</label>
             <input class="form-control" inputmode="decimal" id="corrispettivo" name="corrispettivo" value="<?= $v('corrispettivo') ?>">
@@ -163,7 +177,7 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
     <table class="table table-hover align-middle mb-0">
       <thead>
         <tr>
-          <th class="ps-3">Descrizione</th><th>Ubicazione</th><th>Convenzione</th><th class="text-end">Durata</th>
+          <th class="ps-3">Descrizione</th><th>Ubicazione</th><th>Zona PRG</th><th>Convenzione</th><th class="text-end">Durata</th>
           <th class="text-end">Lire/mq</th><th>Regime</th><th class="text-end">Edifici</th><th style="width:190px"></th>
         </tr>
       </thead>
@@ -172,6 +186,7 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
           <tr>
             <td class="ps-3 fw-semibold"><?= htmlspecialchars((string) $c['descrizione']) ?></td>
             <td><?= htmlspecialchars((string) $c['ubicazione']) ?></td>
+            <td><?php if ($c['zona_prg'] !== null): ?><?= htmlspecialchars((string) $c['zona_prg']) ?><?php else: ?><span class="badge bg-warning text-dark">da indicare</span><?php endif; ?></td>
             <td><?= peepDataIt($c['data_convenzione']) ?></td>
             <td class="text-end"><?= (int) $c['durata'] ?></td>
             <td class="text-end"><?= formattaImporto((float) $c['corrispettivo']) ?></td>
@@ -189,7 +204,7 @@ $v = static fn (string $campo): string => htmlspecialchars(is_scalar($form[$camp
           </tr>
         <?php endforeach; ?>
         <?php if (!$comparti): ?>
-          <tr><td colspan="8" class="text-center text-muted py-4">Nessun comparto.</td></tr>
+          <tr><td colspan="9" class="text-center text-muted py-4">Nessun comparto.</td></tr>
         <?php endif; ?>
       </tbody>
     </table>

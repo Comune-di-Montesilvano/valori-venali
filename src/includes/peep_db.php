@@ -31,10 +31,12 @@ function peepSchema(): void
 {
     // una SELECT invece di tre DDL a ogni richiesta dell'API (i CREATE prendono lock sui metadati)
     $presenti = DB::queryOne(
-        "SELECT COUNT(*) AS n FROM information_schema.tables
-          WHERE table_schema = DATABASE() AND table_name IN ('peep_comparti', 'peep_edifici', 'peep_indici_istat')"
+        "SELECT (SELECT COUNT(*) FROM information_schema.tables
+                  WHERE table_schema = DATABASE() AND table_name IN ('peep_comparti', 'peep_edifici', 'peep_indici_istat')) AS tabelle,
+                (SELECT COUNT(*) FROM information_schema.columns
+                  WHERE table_schema = DATABASE() AND table_name = 'peep_comparti' AND column_name = 'id_destinazione') AS zona"
     );
-    if ((int) ($presenti['n'] ?? 0) === 3) {
+    if ((int) ($presenti['tabelle'] ?? 0) === 3 && (int) ($presenti['zona'] ?? 0) === 1) {
         return;
     }
 
@@ -52,8 +54,13 @@ function peepSchema(): void
         `corrispettivo`    DECIMAL(20,2) NOT NULL DEFAULT 0 COMMENT 'Lire/mq',
         `durata`           INT          NOT NULL DEFAULT 0 COMMENT 'Anni',
         `riscatto`         TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1 = in diritto di superficie',
+        `id_destinazione`  INT          NULL COMMENT 'Zona PRG (omi_destinazione_urbanistica); NULL = destinazione PEEP di Impostazioni',
         PRIMARY KEY (`id_comparto`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // DB creati prima della v3.3.0 (o ripristinati da un backup precedente)
+    DB::execute("ALTER TABLE `peep_comparti` ADD COLUMN IF NOT EXISTS `id_destinazione` INT NULL
+        COMMENT 'Zona PRG (omi_destinazione_urbanistica); NULL = destinazione PEEP di Impostazioni' AFTER `riscatto`");
 
     DB::execute("CREATE TABLE IF NOT EXISTS `peep_edifici` (
         `id_edificio`             INT         NOT NULL AUTO_INCREMENT,
@@ -129,18 +136,19 @@ function peepIndiceIstat(int $anno, int $mese): ?float
 }
 
 /**
- * Valore OMI dell'area per il foglio, con la destinazione e l'abbattimento
- * configurati per il PEEP. null se il foglio non ha zona OMI, la destinazione
- * non esiste o la zona non ha valori.
+ * Valore OMI dell'area per il foglio, come nel calcolatore pubblico: valore del
+ * terreno edificabile "puro" della zona PRG del comparto (ufficio, 10/12/2026).
+ * Senza zona PRG vale la destinazione PEEP di Impostazioni (provvisoria).
+ * null se il foglio non ha zona OMI, la destinazione non esiste o la zona non ha valori.
  *
  * @return array{periodo: string, valore_base_omi: float, coefficiente_destinazione: float, coefficiente_abbattimento: float}|null
  */
-function peepDatiOmi(int $foglio): ?array
+function peepDatiOmi(int $foglio, ?int $idDestinazione = null): ?array
 {
     $zona = DB::queryOne('SELECT zona_omi FROM fogli_zone_omi WHERE foglio_catastale = ?', [(string) $foglio]);
     $destinazione = DB::queryOne(
         'SELECT * FROM omi_destinazione_urbanistica WHERE id_destinazione = ?',
-        [(int) Settings::get('PEEP_ID_DESTINAZIONE', PEEP_DEFAULT_ID_DESTINAZIONE)]
+        [$idDestinazione ?? (int) Settings::get('PEEP_ID_DESTINAZIONE', PEEP_DEFAULT_ID_DESTINAZIONE)]
     );
     if ($zona === null || $destinazione === null) {
         return null;
@@ -193,7 +201,10 @@ function peepCalcolaEdificio(array $edificio, DateTimeImmutable $data): ?array
     return peepRispostaCalcolo(
         $edificio,
         $comparto,
-        peepDatiOmi((int) $edificio['foglio']),
+        peepDatiOmi(
+            (int) $edificio['foglio'],
+            $comparto['id_destinazione'] === null ? null : (int) $comparto['id_destinazione']
+        ),
         $indiceIstat,
         peepImportoDiritti(),
         $data
@@ -202,12 +213,25 @@ function peepCalcolaEdificio(array $edificio, DateTimeImmutable $data): ?array
 
 // ── Admin: elenchi ───────────────────────────────────────────────────────
 
+/** @return list<array<string, mixed>> zone PRG del calcolatore (id, nome, coefficiente) */
+function peepDestinazioni(): array
+{
+    return DB::query('SELECT id_destinazione, destinazione, coefficiente_destinazione FROM omi_destinazione_urbanistica ORDER BY destinazione');
+}
+
+/** @return list<int> */
+function peepIdDestinazioni(): array
+{
+    return array_map(static fn (array $d): int => (int) $d['id_destinazione'], peepDestinazioni());
+}
+
 /** @return list<array<string, mixed>> comparti con il numero di edifici */
 function peepComparti(): array
 {
     return DB::query(
-        'SELECT c.*, COUNT(e.id_edificio) AS n_edifici
+        'SELECT c.*, d.destinazione AS zona_prg, COUNT(e.id_edificio) AS n_edifici
            FROM peep_comparti c
+           LEFT JOIN omi_destinazione_urbanistica d ON d.id_destinazione = c.id_destinazione
            LEFT JOIN peep_edifici e ON e.id_comparto = c.id_comparto
           GROUP BY c.id_comparto
           ORDER BY c.descrizione, c.id_comparto'
@@ -229,7 +253,7 @@ function peepEdifici(?int $idComparto = null): array
 // ── Admin: scritture ─────────────────────────────────────────────────────
 
 const PEEP_CAMPI_COMPARTO = ['descrizione', 'lotto', 'ubicazione', 'costruttore', 'data_convenzione', 'notaio',
-    'repertorio', 'raccolta', 'superficie', 'corrispettivo', 'durata', 'riscatto'];
+    'repertorio', 'raccolta', 'superficie', 'corrispettivo', 'durata', 'riscatto', 'id_destinazione'];
 const PEEP_CAMPI_EDIFICIO = ['id_comparto', 'denominazione', 'foglio', 'particella', 'superficie_area',
     'data_agibilita', 'protocollo', 'titoli_edilizi', 'flag_k_riscatto_forzato'];
 
@@ -390,7 +414,7 @@ function peepDuplicatiCatastali(): array
 /**
  * Tutti i controlli del modulo (pannello in PEEP → Edifici, conteggio in dashboard)
  *
- * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>}
+ * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>}
  */
 function peepControlli(DateTimeImmutable $data): array
 {
@@ -399,12 +423,13 @@ function peepControlli(DateTimeImmutable $data): array
         'duplicati'   => peepDuplicatiCatastali(),
         'istat'       => peepIstatRiferimento(),
         'senza_istat' => peepCompartiSenzaIstat(),
+        'senza_zona'  => peepCompartiSenzaZona(peepComparti(), peepIdDestinazioni()),
     ];
 }
 
-/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>} $controlli */
+/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>} $controlli */
 function peepNumeroSegnalazioni(array $controlli): int
 {
     return count($controlli['anomalie']) + count($controlli['duplicati']) + count($controlli['senza_istat'])
-        + ($controlli['istat'] === null ? 1 : 0);
+        + count($controlli['senza_zona']) + ($controlli['istat'] === null ? 1 : 0);
 }
