@@ -41,10 +41,10 @@ docker compose pull                                           # aggiorna immagin
 
 ### Sviluppo e test
 
-- `composer test` / `composer stan` - PHPUnit / PHPStan livello 8 (`src` + `tests`); servono PHP 8.5 + `composer install`
+- `composer test` / `composer stan` - PHPUnit / PHPStan livello 8 (`src` + `tests`); servono PHP 8.5+ + `composer install`
 - `tests/bootstrap.php` carica solo funzioni pure (niente config/DB): logica nuova → funzione in `src/includes/` + test, non dentro le pagine
 - `docker-compose.override.yml` (dev) builda l'app in locale e monta `./src`: `docker compose up` NON usa `:latest`. Per confrontare con la produzione avviare l'app con `docker run ... ghcr.io/comune-di-montesilvano/valori-venali:latest` sulla rete del compose
-- Lavoro su branch + PR, merge con `gh pr merge --squash --auto` (→ merge queue; "merge strategy is set by the merge queue" non è un errore). Mai push su master
+- Lavoro su branch + PR, merge con `gh pr merge --squash --auto` (→ merge queue; "merge strategy is set by the merge queue" non è un errore). Mai push su master. Titolo/descrizione PR e commit **in italiano**
 - Nuovo required check: va aggiunto al ruleset `master` (id 26067059, `gh api -X PUT repos/.../rulesets/26067059`) e deve girare su `merge_group`
 
 ## Struttura del progetto
@@ -70,7 +70,7 @@ src/                        # Apache DocumentRoot
     ├── parametri_omi.php    # Zone urbanistiche e coefficienti destinazione
     ├── coefficienti_abbattimento.php  # Coefficienti stato conservativo
     ├── fogli_omi.php        # Mapping fogli catastali → zone OMI
-    ├── backup.php           # Export/backup database
+    ├── backup.php           # Export/backup per tabella (OMI, destinazioni, fogli, peep_*): il ripristino fa DROP+CREATE delle tabelle nel file; utenti e impostazioni esclusi
     └── peep_*.php           # Modulo PEEP: edifici, comparti, coefficienti ISTAT (peep_init.php = auth + 404 se spento)
 ```
 
@@ -86,6 +86,8 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 
 ### Modulo PEEP (opzionale, `PEEP_ENABLED`)
 
+- Nuova colonna su tabelle `peep_*`: nel `CREATE TABLE` **e** `ALTER TABLE … ADD COLUMN IF NOT EXISTS` in `peepSchema()`, più il controllo su `information_schema.columns` (DB esistenti e backup vecchi ripristinati)
+- Zona PRG dei comparti: scheda "Destinazione urbanistica" della particella su montesilvano.geoportal.it (Cerca Dati Territoriali → Cerca una Particella)
 - `api_peep.php` = API del simulatore form.io del sito (riscatto/affrancazione aree PEEP), contratto identico al legacy `servizi…/api/peep.php` (chiavi testate in `tests/PeepTest.php`). Formula pura in `src/includes/peep.php`, DB e schema runtime (`peepSchema()`, tabelle `peep_*`) in `peep_db.php`; lettura OMI condivisa con `api_omi.php` in `omi_lookup.php`
 - Correzioni normative rispetto al legacy (ATC ≤ durata, vetustà trentennale per le convenzioni di 99 anni, niente arrotondamenti intermedi; CRVs ×0,5 ritirato il 10/12/2026 su indicazione dell'ufficio): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. ×0,75 confermato dall'ufficio. Valore dell'area = calcolatore pubblico con la **zona PRG del comparto** (`peep_comparti.id_destinazione`, terreno edificabile "puro"); NULL → destinazione PEEP di Impostazioni, segnalato nei controlli
 - Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
@@ -142,7 +144,7 @@ Le variabili critiche da impostare per ogni Comune:
 | Servizio | Immagine | Note |
 |---------|---------|------|
 | `db` | Custom `docker/db/Dockerfile` | MariaDB 11 + `initdb/` embedded nell'immagine |
-| `app` | Custom `docker/php/Dockerfile` | PHP 8.5-Apache, pubblicata su GHCR |
+| `app` | Custom `docker/php/Dockerfile` | PHP 8.6-Apache, pubblicata su GHCR |
 
 **Volumi:**
 - `db_data` — dati MariaDB
@@ -157,7 +159,7 @@ Lo schema DB è incluso nell'immagine `db` (non serve bind mount su `initdb/`).
 
 **Regola di `:latest`** (decisione del maintainer): cambia **solo** con un nuovo tag `v*` oppure con aggiornamenti delle dipendenze (merge Dependabot, patch Debian, CVE con fix). Lavoro umano non taggato non va **mai** su `:latest`. Target = ultimo tag + i commit `dependabot[bot]` che lo seguono su master (`--first-parent`) fino al primo commit umano non rilasciato; contano **solo i commit che toccano l'immagine** (`src/`, `docker/php/`, `package*.json`, `.dockerignore`): un commit umano su CI/compose/docs/initdb non blocca, un bump Dependabot di Action/compose/`docker/db` non sposta il target (niente rebuild di un'immagine identica). Bump dell'immagine dopo un commit umano che la tocca → issue "Aggiornamenti Dependabot in attesa di tag", si sbloccano col tag. `APP_VERSION` = `vX.Y.Z` o `vX.Y.Z+deps.<sha>`. **I tag `v*` li crea solo l'umano**, dopo aver aggiunto la sezione in `CHANGELOG.md` (note per gli utenti con impatto dell'aggiornamento: criterio OpenSSF `release_notes`).
 
-- **`test.yml`** — PR + `merge_group` + dispatch: `PHP Lint`, `PHP Tests` (composer install dal lock, `composer audit`, PHPStan livello 8 su `src`+`tests`, PHPUnit con `failOnDeprecation`; test della formula e del parser CSV anche a input casuali con seme fisso — Scorecard non rileva fuzzing PHP, il punteggio Fuzzing resta 0), `Docker Build Test` (Trivy config bloccante, `.trivyignore` vuoto → build no push con `PKG_REFRESH` → smoke test `.github/scripts/smoke-test.sh` (porta/utente letti dall'immagine: le immagini non-root girano con le restrizioni del compose; controlla anche il corpo delle pagine — con `display_errors` un Fatal esce con 200 — il token CSRF, codice read-only e PHP bloccato in uploads) → Trivy image bloccante HIGH/CRITICAL con fix).
+- **`test.yml`** — PR + `merge_group` + dispatch: `PHP Lint`, `PHP Tests` (composer install dal lock, `composer audit`, PHPStan livello 8 su `src`+`tests`, PHPUnit con `failOnDeprecation`; test della formula e del parser CSV anche a input casuali con seme fisso — Scorecard non rileva fuzzing PHP, il punteggio Fuzzing resta 0), `Docker Build Test` (Trivy config bloccante, `.trivyignore` vuoto → build no push con `PKG_REFRESH` → smoke test `.github/scripts/smoke-test.sh` (smoke DB = solo `initdb/`: `omi_destinazione_urbanistica` vuota, i dati di prova li inserisce lo script; porta/utente letti dall'immagine: le immagini non-root girano con le restrizioni del compose; controlla anche il corpo delle pagine — con `display_errors` un Fatal esce con 200 — il token CSRF, codice read-only e PHP bloccato in uploads) → Trivy image bloccante HIGH/CRITICAL con fix).
 - **`security.yml`** — PR, coda, push master, giornaliero 05:00: `dependency-review` (solo PR, high), `npm-audit` (`--omit=dev --audit-level=high`), `trivy-fs` (vuln+secret+misconfig, SARIF `trivy-fs`), `semgrep` (SAST PHP: `p/php` + `p/security-audit`, bloccante su ogni risultato, SARIF `semgrep`; immagine fissata in `docker/semgrep/Dockerfile` — mai costruito, solo per Dependabot, **non sotto `.github/`**: Dependabot non può scriverci, la PR viene rifiutata con 400 "invalid or unauthorized changes"; falsi positivi con `// nosemgrep: <rule-id>` + motivazione nel codice; il SARIF li contiene come `suppressions` e code scanning li aprirebbe comunque come alert → filtrati con `jq` prima dell'upload).
 - **`release.yml`** — tag `v*`, giornaliero 04:30 UTC, dispatch (`rebuild_latest`, `dry_run`). `setup` (tag → `vX.Y.Z` + `latest` se è il tag più alto; altrimenti `.github/scripts/rebuild-check.sh`: cause a revision di latest ≠ target, b `apt list --upgradable`, c Trivy HIGH/CRITICAL con fix; nessuna causa = skip; errore di verifica = causa) → `build-push` (push **solo per digest**, Trivy: tag bloccante, rebuild solo **non regressione** rispetto a `:latest` (stesso pacchetto+CVE con fix, `comm` su JSON Trivy; come ComunicaPA #289: un rebuild fermato da una CVE non correggibile bloccava anche le altre correzioni), SBOM CycloneDX, `attest-build-provenance` + `attest-sbom`, `cosign sign` keyless; cache registry `:buildcache`) → `smoke` (smoke-test sul digest, script da questo commit, initdb/compose dalla sorgente) → `publish` (`imagetools create`: tag solo ora) → `github-release` (solo tag: note generate, asset SBOM + bundle Sigstore provenance/SBOM + digest + `SHA256SUMS`, `--latest` solo se il tag è anche `:latest`; testo = sezione `## [vX.Y.Z]` di `CHANGELOG.md` estratta da `.github/scripts/release-notes.sh` + elenco PR generato. Se la sezione manca `setup` fallisce subito sul tag: niente build né publish, si cancella il tag, si scrive la sezione, si ritagga; v2.6.0 è la prima con release, le precedenti non ce l'hanno). Rebuild automatico → `latest` + `latest-YYYYMMDD` (rollback). Rebuild con regressione → fermo; con CVE residue → `latest` pubblicata e issue "Vulnerabilità non risolvibile con un rebuild" (chiusa dal primo rebuild pulito); rebuild per la sola causa c che non corregge nessuna CVE → `publish=false`, smoke/publish saltati (niente `latest` identica con digest nuovo ogni giorno).
 - **`dependabot-automerge.yml`** — patch/minor `gh pr merge --auto` col token della GitHub App → merge queue; major → commento, resta aperta.
