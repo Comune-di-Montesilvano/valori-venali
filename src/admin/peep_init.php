@@ -55,7 +55,7 @@ function peepDataIt(mixed $data): string
  * Pannello dei controlli (come il cruscotto del vecchio /peep): mese ISTAT,
  * comparti senza coefficiente, edifici anomali con la causa, duplicati.
  *
- * @param array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>} $c
+ * @param array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>, comparti: list<string>} $c
  */
 function peepPannelloControlli(array $c): void
 {
@@ -77,6 +77,14 @@ function peepPannelloControlli(array $c): void
       <div class="alert alert-warning">Comparti senza zona PRG: il valore dell'area usa provvisoriamente la destinazione
         PEEP di Impostazioni invece del terreno edificabile della zona. Indicala nella scheda del comparto:
         <?= htmlspecialchars(implode(', ', $c['senza_zona'])) ?>.
+        <a href="<?= APP_URL ?>/admin/peep_comparti.php">Comparti</a></div>
+    <?php endif; ?>
+
+    <?php if ($c['comparti']): ?>
+      <div class="alert alert-warning">Dati dei comparti da verificare sulla convenzione:
+        <ul class="mb-0">
+          <?php foreach ($c['comparti'] as $riga): ?><li><?= htmlspecialchars($riga) ?></li><?php endforeach; ?>
+        </ul>
         <a href="<?= APP_URL ?>/admin/peep_comparti.php">Comparti</a></div>
     <?php endif; ?>
 

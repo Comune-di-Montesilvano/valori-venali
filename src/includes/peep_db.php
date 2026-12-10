@@ -229,7 +229,8 @@ function peepIdDestinazioni(): array
 function peepComparti(): array
 {
     return DB::query(
-        'SELECT c.*, d.destinazione AS zona_prg, COUNT(e.id_edificio) AS n_edifici
+        'SELECT c.*, d.destinazione AS zona_prg, COUNT(e.id_edificio) AS n_edifici,
+                SUM(e.superficie_area) AS superficie_edifici
            FROM peep_comparti c
            LEFT JOIN omi_destinazione_urbanistica d ON d.id_destinazione = c.id_destinazione
            LEFT JOIN peep_edifici e ON e.id_comparto = c.id_comparto
@@ -414,22 +415,25 @@ function peepDuplicatiCatastali(): array
 /**
  * Tutti i controlli del modulo (pannello in PEEP → Edifici, conteggio in dashboard)
  *
- * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>}
+ * @return array{anomalie: list<array{edificio: array<string, mixed>, calcolo: array<string, mixed>|null, valore: float, tipo: string}>, duplicati: list<array<string, mixed>>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>, comparti: list<string>}
  */
 function peepControlli(DateTimeImmutable $data): array
 {
+    $comparti = peepComparti();
+
     return [
         'anomalie'    => peepAnomalie($data),
         'duplicati'   => peepDuplicatiCatastali(),
         'istat'       => peepIstatRiferimento(),
         'senza_istat' => peepCompartiSenzaIstat(),
-        'senza_zona'  => peepCompartiSenzaZona(peepComparti(), peepIdDestinazioni()),
+        'senza_zona'  => peepCompartiSenzaZona($comparti, peepIdDestinazioni()),
+        'comparti'    => peepAnomalieComparti($comparti),
     ];
 }
 
-/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>} $controlli */
+/** @param array{anomalie: list<mixed>, duplicati: list<mixed>, istat: array{anno: int, mese: int}|null, senza_istat: list<string>, senza_zona: list<string>, comparti: list<string>} $controlli */
 function peepNumeroSegnalazioni(array $controlli): int
 {
     return count($controlli['anomalie']) + count($controlli['duplicati']) + count($controlli['senza_istat'])
-        + count($controlli['senza_zona']) + ($controlli['istat'] === null ? 1 : 0);
+        + count($controlli['senza_zona']) + count($controlli['comparti']) + ($controlli['istat'] === null ? 1 : 0);
 }

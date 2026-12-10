@@ -5,6 +5,13 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.4.0] - 2026-12-10
+
+### Novità
+
+- Modulo PEEP, nuovi controlli in **PEEP → Edifici**: comparti in diritto di superficie con corrispettivo fuori da 500-30.000 lire/mq (probabile errore di battitura, es. 7,05 invece di 7.050) e comparti con superficie minore della somma delle aree dei loro edifici. Il controllo sul totale per 50 millesimi non li rilevava quando il totale restava in soglia.
+- **Impatto dell'aggiornamento**: nessuno sui calcoli; compaiono nuove segnalazioni finché i dati non vengono corretti.
+
 ## [v3.3.0] - 2026-12-10
 
 ### Novità
