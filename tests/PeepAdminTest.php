@@ -343,4 +343,92 @@ final class PeepAdminTest extends TestCase
         self::assertNull(peepInteroPositivo(null));
         self::assertNull(peepInteroPositivo('99999999999'));
     }
+
+    // ── Aggiunta di un mese ISTAT dal form ─────────────────────────────
+
+    /**
+     * @param array<string, string> $sovrascrivi
+     * @return array<string, string>
+     */
+    private static function nuovoMese(array $sovrascrivi = []): array
+    {
+        return $sovrascrivi + ['anno' => '2026', 'mese' => '11', 'foi_nuovo' => '121,4', 'foi_attuale' => '121,1'];
+    }
+
+    public function testNuovoMeseValido(): void
+    {
+        $esito = peepValidaNuovoMeseIstat(self::nuovoMese(), ['anno' => 2026, 'mese' => 10]);
+
+        self::assertSame([], $esito['errori']);
+        self::assertNotNull($esito['dati']);
+        self::assertSame(2026, $esito['dati']['anno']);
+        self::assertSame(11, $esito['dati']['mese']);
+        self::assertSame(121.4, $esito['dati']['foi_nuovo']);
+        self::assertSame(121.1, $esito['dati']['foi_attuale']);
+        self::assertEqualsWithDelta(121.4 / 121.1, $esito['dati']['fattore'], 1e-12);
+    }
+
+    public function testNuovoMeseDopoDicembre(): void
+    {
+        $esito = peepValidaNuovoMeseIstat(self::nuovoMese(['anno' => '2027', 'mese' => '1']), ['anno' => 2026, 'mese' => 12]);
+
+        self::assertSame([], $esito['errori']);
+    }
+
+    public function testNuovoMeseNonSuccessivoRifiutato(): void
+    {
+        foreach ([['2026', '10'], ['2026', '9'], ['2025', '12']] as [$anno, $mese]) {
+            $esito = peepValidaNuovoMeseIstat(self::nuovoMese(['anno' => $anno, 'mese' => $mese]), ['anno' => 2026, 'mese' => 10]);
+            self::assertNull($esito['dati'], "$mese/$anno");
+            self::assertStringContainsString('10/2026', implode(' ', $esito['errori']));
+        }
+    }
+
+    public function testNuovoMeseSenzaRiferimentoRifiutato(): void
+    {
+        $esito = peepValidaNuovoMeseIstat(self::nuovoMese(), null);
+
+        self::assertNull($esito['dati']);
+        self::assertNotEmpty($esito['errori']);
+    }
+
+    public function testNuovoMeseInputNonValidi(): void
+    {
+        $rif = ['anno' => 2026, 'mese' => 10];
+        foreach ([
+            ['mese' => '13'], ['mese' => '0'], ['mese' => 'x'], ['anno' => '1800'],
+            ['foi_nuovo' => '0'], ['foi_nuovo' => '-1'], ['foi_nuovo' => ''], ['foi_attuale' => 'abc'],
+            ['foi_nuovo' => '200', 'foi_attuale' => '100'], // variazione +100%: valori sbagliati
+        ] as $campi) {
+            $esito = peepValidaNuovoMeseIstat(self::nuovoMese($campi), $rif);
+            self::assertNull($esito['dati'], json_encode($campi) ?: '');
+            self::assertNotEmpty($esito['errori'], json_encode($campi) ?: '');
+        }
+    }
+
+    public function testRicalcoloIstatMoltiplicaEAggiungeIlMese(): void
+    {
+        $righe = [
+            ['anno' => 1994, 'mese' => 12, 'indice' => 1.946],
+            ['anno' => 2026, 'mese' => 9, 'indice' => 1.002],
+            ['anno' => 2026, 'mese' => 10, 'indice' => 1.0],
+        ];
+
+        $nuove = peepRicalcolaIstat($righe, 2026, 11, 1.01);
+
+        self::assertSame([
+            ['anno' => 1994, 'mese' => 12, 'indice' => 1.96546],
+            ['anno' => 2026, 'mese' => 9, 'indice' => 1.01202],
+            ['anno' => 2026, 'mese' => 10, 'indice' => 1.01],
+            ['anno' => 2026, 'mese' => 11, 'indice' => 1.0],
+        ], $nuove);
+    }
+
+    public function testRicalcoloIstatArrotondaASeiDecimali(): void
+    {
+        $nuove = peepRicalcolaIstat([['anno' => 2026, 'mese' => 10, 'indice' => 1.0]], 2026, 11, 121.4 / 121.1);
+
+        self::assertSame(1.002477, $nuove[0]['indice']);
+        self::assertSame(['anno' => 2026, 'mese' => 11, 'indice' => 1.0], $nuove[1]);
+    }
 }

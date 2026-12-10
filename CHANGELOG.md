@@ -5,6 +5,17 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.2.0] - 2026-12-10
+
+### Correzioni del calcolo PEEP (indicazioni dell'ufficio del 10/12/2026)
+
+- **Affrancazione**: non si applica più il coefficiente 0,5 del DM 151/2020 art. 1 c. 3 (CRVs), superato dalle modifiche del DL 21/2022. Si applica invece la **vetustà trentennale** del modello di convenzione regionale: per le convenzioni in diritto di superficie di 99 anni, oltre 30 anni dalla convenzione si considerano sempre 30 anni, cioè il coefficiente resta (99 − 30)/99.
+- **Impatto dell'aggiornamento**: l'affrancazione mostrata dal simulatore e richiesta dal servizio online **circa raddoppia** rispetto a v3.0.0-v3.1.1, e per le convenzioni con più di 30 anni è un po' più alta di quella del vecchio software. Esempio, foglio 8 particella 998 per 1000 millesimi: 7.617,33 € → 15.696,49 € (vecchio software: 15.235,04 €). Il riscatto non cambia.
+
+### Novità
+
+- Modulo PEEP: aggiornamento mensile dei coefficienti ISTAT direttamente dal form in **PEEP → Coefficienti ISTAT**. Si inseriscono mese, anno e indice FOI (senza tabacchi, da rivaluta.istat.it) del nuovo mese e di quello di riferimento attuale; dopo un riepilogo con la variazione, tutti i coefficienti vengono riportati al nuovo mese. L'indice dell'ultimo mese inserito viene ricordato, quindi dal mese successivo basta un solo numero. L'import CSV resta tra le opzioni avanzate.
+
 ## [v3.1.1] - 2026-12-09
 
 ### Correzioni

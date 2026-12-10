@@ -87,10 +87,10 @@ Valore Venale = Superficie (mq) × Valore OMI (€/mq) × Coeff. Destinazione ×
 ### Modulo PEEP (opzionale, `PEEP_ENABLED`)
 
 - `api_peep.php` = API del simulatore form.io del sito (riscatto/affrancazione aree PEEP), contratto identico al legacy `servizi…/api/peep.php` (chiavi testate in `tests/PeepTest.php`). Formula pura in `src/includes/peep.php`, DB e schema runtime (`peepSchema()`, tabelle `peep_*`) in `peep_db.php`; lettura OMI condivisa con `api_omi.php` in `omi_lookup.php`
-- Correzioni normative rispetto al legacy (CRVs DM 151/2020, ATC ≤ durata, niente arrotondamenti intermedi): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. Il ×0,75 è una scelta interpretativa in attesa dell'ufficio
+- Correzioni normative rispetto al legacy (ATC ≤ durata, vetustà trentennale per le convenzioni di 99 anni, niente arrotondamenti intermedi; CRVs ×0,5 ritirato il 10/12/2026 su indicazione dell'ufficio): spec `docs/superpowers/specs/2026-12-09-modulo-peep-design.md`. ×0,75 confermato dall'ufficio
 - Importi con `arrotondaImporto()` / `formattaImporto()` (`calcolo.php`), mai `round()`/`number_format()` diretti: da PHP 8.4 `round(65.1*0.45, 2)` = 29,29 (vale per calcolatore, `api_omi.php` e PEEP)
 - `.github/scripts/peep-confronto.php <legacy> <nuovo>`: confronto su tutti gli edifici, exit 1 su differenze non attese
-- Admin (fase 2): logica pura (soglie 1.000-6.000 € per 50 ‰, CSV ISTAT, validazione form, causa anomalia) in `peep_admin.php` + `tests/PeepAdminTest.php`; scritture in `peep_db.php`; il calcolo di un edificio è `peepCalcolaEdificio()` (API e cruscotto). Import ISTAT = anteprima in sessione con token monouso → sostituzione in transazione
+- Admin (fase 2): logica pura (soglie 1.000-6.000 € per 50 ‰, CSV ISTAT, validazione form, causa anomalia) in `peep_admin.php` + `tests/PeepAdminTest.php`; scritture in `peep_db.php`; il calcolo di un edificio è `peepCalcolaEdificio()` (API e cruscotto). Import ISTAT = anteprima in sessione con token monouso → sostituzione in transazione; aggiornamento mensile dal form (FOI nuovo / FOI riferimento → `peepRicalcolaIstat()`, FOI ricordato in `PEEP_ISTAT_FOI`/`PEEP_ISTAT_FOI_MESE`)
 
 ## Database
 
@@ -181,4 +181,4 @@ Lo schema DB è incluso nell'immagine `db` (non serve bind mount su `initdb/`).
 
 ## Versione
 
-Attuale: **3.1.1** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.
+Attuale: **3.2.0** (ultimo tag; il badge viene da `APP_VERSION` in build) — vedere `src/layout/footer.php` per il badge versione.

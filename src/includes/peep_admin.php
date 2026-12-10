@@ -359,3 +359,77 @@ function peepMesiConvenzioneMancanti(array $righe, iterable $comparti): array
 
     return $mancanti;
 }
+
+/** Variazione massima accettata tra due indici FOI: oltre, i valori sono quasi certamente sbagliati */
+const PEEP_FOI_FATTORE_MIN = 0.8;
+const PEEP_FOI_FATTORE_MAX = 1.25;
+
+/**
+ * Aggiunta di un mese dal form: indice FOI del nuovo mese e del mese di
+ * riferimento attuale (quello con coefficiente 1), da cui il fattore che
+ * riporta tutti i coefficienti al nuovo mese.
+ *
+ * @param array<string, mixed> $post
+ * @param array{anno: int, mese: int}|null $riferimento
+ * @return array{errori: list<string>, dati: array{anno: int, mese: int, foi_nuovo: float, foi_attuale: float, fattore: float}|null}
+ */
+function peepValidaNuovoMeseIstat(array $post, ?array $riferimento): array
+{
+    $errori = [];
+    if ($riferimento === null) {
+        return ['errori' => ['Non c\'è un mese di riferimento (coefficiente 1): importa prima la tabella completa dei coefficienti.'], 'dati' => null];
+    }
+
+    $anno = peepIntero($post['anno'] ?? '');
+    $mese = peepIntero($post['mese'] ?? '');
+    if ($mese === null || $mese < 1 || $mese > 12) {
+        $errori[] = 'Mese non valido (da 1 a 12).';
+    }
+    if ($anno === null || $anno < PEEP_ANNO_MIN || $anno > PEEP_ANNO_MAX) {
+        $errori[] = 'Anno non valido (da ' . PEEP_ANNO_MIN . ' a ' . PEEP_ANNO_MAX . ').';
+    }
+    if ($anno !== null && $mese !== null && $errori === []
+        && $anno * 12 + $mese <= $riferimento['anno'] * 12 + $riferimento['mese']) {
+        $errori[] = sprintf('Il nuovo mese deve essere successivo a quello di riferimento attuale (%02d/%04d).', $riferimento['mese'], $riferimento['anno']);
+    }
+
+    $foiNuovo = peepNumero($post['foi_nuovo'] ?? '');
+    $foiAttuale = peepNumero($post['foi_attuale'] ?? '');
+    if ($foiNuovo === null || $foiNuovo <= 0) {
+        $errori[] = 'Indice FOI del nuovo mese non valido (numero maggiore di zero).';
+    }
+    if ($foiAttuale === null || $foiAttuale <= 0) {
+        $errori[] = sprintf('Indice FOI di %02d/%04d non valido (numero maggiore di zero).', $riferimento['mese'], $riferimento['anno']);
+    }
+    if ($errori !== [] || $anno === null) {
+        return ['errori' => $errori, 'dati' => null];
+    }
+
+    $fattore = $foiNuovo / $foiAttuale;
+    if ($fattore < PEEP_FOI_FATTORE_MIN || $fattore > PEEP_FOI_FATTORE_MAX) {
+        return ['errori' => [sprintf('Variazione del %s%% tra i due indici: controlla i valori inseriti.', formattaImporto(($fattore - 1) * 100, 1))], 'dati' => null];
+    }
+
+    return ['errori' => [], 'dati' => [
+        'anno' => $anno, 'mese' => $mese, 'foi_nuovo' => $foiNuovo, 'foi_attuale' => $foiAttuale, 'fattore' => $fattore,
+    ]];
+}
+
+/**
+ * Coefficienti riportati al nuovo mese di riferimento: ognuno moltiplicato per
+ * il fattore (FOI nuovo / FOI attuale) e arrotondato a 6 decimali come nella
+ * colonna; il nuovo mese entra con coefficiente 1.
+ *
+ * @param list<array{anno: int, mese: int, indice: float}> $righe
+ * @return list<array{anno: int, mese: int, indice: float}>
+ */
+function peepRicalcolaIstat(array $righe, int $anno, int $mese, float $fattore): array
+{
+    $nuove = [];
+    foreach ($righe as $r) {
+        $nuove[] = ['anno' => $r['anno'], 'mese' => $r['mese'], 'indice' => arrotondaImporto($r['indice'] * $fattore, 6)];
+    }
+    $nuove[] = ['anno' => $anno, 'mese' => $mese, 'indice' => 1.0];
+
+    return $nuove;
+}

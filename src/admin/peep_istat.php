@@ -2,8 +2,10 @@
 /**
  * Admin PEEP — Coefficienti di rivalutazione ISTAT
  *
- * Il CSV sostituisce tutta la tabella: upload → anteprima (in sessione, con
- * token) → conferma. Senza anteprima valida non si scrive nulla.
+ * Aggiornamento mensile dal form: indice FOI del nuovo mese e di quello di
+ * riferimento → riepilogo → conferma, che riporta tutti i coefficienti al
+ * nuovo mese. Il CSV (avanzato) sostituisce tutta la tabella: upload →
+ * anteprima (in sessione, con token) → conferma.
  */
 require_once __DIR__ . '/peep_init.php';
 require_once __DIR__ . '/../includes/upload_chunk.php';
@@ -15,6 +17,9 @@ $messaggio = null;
 $tipoMsg = 'success';
 $errori = [];
 $riproponi = false; // anteprima da rimostrare (manca la conferma dei mesi scoperti)
+$nuovoMese = null;  // riepilogo del mese da aggiungere, in attesa di conferma
+$erroriMese = [];
+$inputMese = [];
 
 // Scarico dei coefficienti attuali nello stesso formato dell'import
 if (isset($_GET['esporta'])) {
@@ -30,7 +35,28 @@ if (isset($_GET['esporta'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
 
-    if (isset($_POST['conferma'])) {
+    if (isset($_POST['aggiungi_mese']) || isset($_POST['conferma_mese'])) {
+        $inputMese = array_map(static fn (mixed $v): string => (string) (peepTesto($v) ?? ''), array_intersect_key(
+            $_POST,
+            array_flip(['anno', 'mese', 'foi_nuovo', 'foi_attuale'])
+        ));
+        // ricontrollato anche alla conferma: un secondo invio trova il mese già aggiunto
+        $esitoMese = peepValidaNuovoMeseIstat($inputMese, peepIstatRiferimento());
+        $erroriMese = $esitoMese['errori'];
+        if ($esitoMese['dati'] !== null && isset($_POST['conferma_mese'])) {
+            $d = $esitoMese['dati'];
+            $attuali = array_map(
+                static fn (array $r): array => ['anno' => (int) $r['anno'], 'mese' => (int) $r['mese'], 'indice' => (float) $r['indice']],
+                array_reverse(peepIndiciIstat(PHP_INT_MAX))
+            );
+            peepSostituisciIstat(peepRicalcolaIstat($attuali, $d['anno'], $d['mese'], $d['fattore']));
+            Settings::set('PEEP_ISTAT_FOI', (string) $d['foi_nuovo']);
+            Settings::set('PEEP_ISTAT_FOI_MESE', sprintf('%04d-%02d', $d['anno'], $d['mese']));
+            header('Location: ' . $pagina . '?mese_aggiunto=' . sprintf('%02d/%04d', $d['mese'], $d['anno']));
+            exit;
+        }
+        $nuovoMese = $esitoMese['dati'];
+    } elseif (isset($_POST['conferma'])) {
         $anteprima = $_SESSION['peep_istat'] ?? null;
         $token = is_string($_POST['token'] ?? null) ? $_POST['token'] : '';
         if (!is_array($anteprima) || !hash_equals((string) ($anteprima['token'] ?? ''), $token)) {
@@ -79,6 +105,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (isset($_GET['importati'])) {
     $messaggio = 'Coefficienti sostituiti: ' . (int) $_GET['importati'] . ' righe.';
 }
+$meseAggiunto = is_string($_GET['mese_aggiunto'] ?? null) && preg_match('#^\d{2}/\d{4}$#', $_GET['mese_aggiunto']) === 1
+    ? $_GET['mese_aggiunto'] : null;
+if ($meseAggiunto !== null) {
+    $messaggio = 'Mese ' . $meseAggiunto . ' aggiunto: tutti i coefficienti sono stati riportati al nuovo mese di riferimento.';
+}
 
 $anteprima = $_SERVER['REQUEST_METHOD'] === 'POST' && ($riproponi || (!isset($_POST['conferma']) && $errori === [])) && isset($_SESSION['peep_istat']['righe'])
     ? $_SESSION['peep_istat']
@@ -86,6 +117,18 @@ $anteprima = $_SERVER['REQUEST_METHOD'] === 'POST' && ($riproponi || (!isset($_P
 $riferimento = peepIstatRiferimento();
 $totale = peepIndiciIstatTotale();
 $ultimi = peepIndiciIstat(24);
+
+// Proposta per il form: mese successivo al riferimento e, se noto, il suo indice FOI
+$proposta = ['anno' => '', 'mese' => '', 'foi_nuovo' => '', 'foi_attuale' => ''];
+if ($riferimento !== null) {
+    $successivo = $riferimento['anno'] * 12 + $riferimento['mese']; // (mese - 1) + 1
+    $proposta['anno'] = (string) intdiv($successivo, 12);
+    $proposta['mese'] = (string) ($successivo % 12 + 1);
+    if (Settings::get('PEEP_ISTAT_FOI_MESE') === sprintf('%04d-%02d', $riferimento['anno'], $riferimento['mese'])) {
+        $proposta['foi_attuale'] = str_replace('.', ',', (string) Settings::get('PEEP_ISTAT_FOI', ''));
+    }
+}
+$valoriMese = $inputMese + $proposta;
 
 $isAdmin = true;
 $pageTitle = 'PEEP – Coefficienti ISTAT';
@@ -111,6 +154,31 @@ $meseAnno = static fn (int $anno, int $mese): string => sprintf('%02d/%04d', $me
   <div class="alert alert-info">
     Coefficienti aggiornati a <strong><?= $meseAnno($riferimento['anno'], $riferimento['mese']) ?></strong>
     (<?= $totale ?> mesi in archivio).
+  </div>
+<?php endif; ?>
+
+<?php if ($nuovoMese !== null): ?>
+  <div class="card mb-4 border-warning">
+    <div class="card-header bg-warning-subtle">Riepilogo: aggiunta di <?= $meseAnno($nuovoMese['anno'], $nuovoMese['mese']) ?></div>
+    <div class="card-body">
+      <p class="mb-2">
+        Indice FOI <?= $meseAnno($nuovoMese['anno'], $nuovoMese['mese']) ?>: <strong><?= htmlspecialchars(formattaImporto($nuovoMese['foi_nuovo'], 1)) ?></strong>
+        · indice FOI <?= $riferimento !== null ? $meseAnno($riferimento['anno'], $riferimento['mese']) : '' ?>: <strong><?= htmlspecialchars(formattaImporto($nuovoMese['foi_attuale'], 1)) ?></strong>
+        · variazione <strong><?= ($nuovoMese['fattore'] >= 1 ? '+' : '') . htmlspecialchars(formattaImporto(($nuovoMese['fattore'] - 1) * 100, 2)) ?>%</strong>
+      </p>
+      <p class="mb-3">Confermando, tutti i <?= $totale ?> coefficienti vengono moltiplicati per
+        <strong><?= htmlspecialchars(formattaImporto($nuovoMese['fattore'], 6)) ?></strong> e
+        <?= $meseAnno($nuovoMese['anno'], $nuovoMese['mese']) ?> diventa il mese di riferimento (coefficiente 1).
+        Gli importi del simulatore cambiano subito.</p>
+      <form method="post" action="<?= $pagina ?>" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+        <?php foreach (['anno', 'mese', 'foi_nuovo', 'foi_attuale'] as $campo): ?>
+          <input type="hidden" name="<?= $campo ?>" value="<?= htmlspecialchars($valoriMese[$campo]) ?>">
+        <?php endforeach; ?>
+        <button type="submit" name="conferma_mese" value="1" class="btn btn-warning">Conferma e aggiorna i coefficienti</button>
+        <a href="<?= $pagina ?>" class="btn btn-outline-secondary">Annulla</a>
+      </form>
+    </div>
   </div>
 <?php endif; ?>
 
@@ -154,8 +222,51 @@ $meseAnno = static fn (int $anno, int $mese): string => sprintf('%02d/%04d', $me
 
 <div class="row g-4">
   <div class="col-lg-5">
-    <div class="card">
-      <div class="card-header">📤 Importa coefficienti</div>
+    <div class="card mb-4">
+      <div class="card-header">➕ Aggiungi il nuovo mese</div>
+      <div class="card-body">
+        <?php if ($erroriMese): ?>
+          <div class="alert alert-danger"><ul class="mb-0">
+            <?php foreach ($erroriMese as $e): ?><li><?= htmlspecialchars($e) ?></li><?php endforeach; ?>
+          </ul></div>
+        <?php endif; ?>
+        <?php if ($riferimento === null): ?>
+          <p class="text-muted mb-0">Disponibile dopo aver importato la tabella completa dei coefficienti (sotto).</p>
+        <?php else: ?>
+        <form method="post" action="<?= $pagina ?>">
+          <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+          <div class="row g-2 mb-3">
+            <div class="col-4">
+              <label class="form-label fw-semibold" for="mese">Mese</label>
+              <input class="form-control" id="mese" name="mese" inputmode="numeric" required value="<?= htmlspecialchars($valoriMese['mese']) ?>">
+            </div>
+            <div class="col-8">
+              <label class="form-label fw-semibold" for="anno">Anno</label>
+              <input class="form-control" id="anno" name="anno" inputmode="numeric" required value="<?= htmlspecialchars($valoriMese['anno']) ?>">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="foi_nuovo">Indice FOI del nuovo mese</label>
+            <input class="form-control" id="foi_nuovo" name="foi_nuovo" inputmode="decimal" required value="<?= htmlspecialchars($valoriMese['foi_nuovo']) ?>">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="foi_attuale">Indice FOI di <?= $meseAnno($riferimento['anno'], $riferimento['mese']) ?> (mese di riferimento attuale)</label>
+            <input class="form-control" id="foi_attuale" name="foi_attuale" inputmode="decimal" required value="<?= htmlspecialchars($valoriMese['foi_attuale']) ?>">
+            <div class="form-text">
+              Indici FOI senza tabacchi, dati ufficiali ISTAT su
+              <a href="https://rivaluta.istat.it/" target="_blank" rel="noopener noreferrer">rivaluta.istat.it</a>.
+              I due indici devono essere sulla stessa base (dal 2026 è 2025=100).
+              Il programma ricorda l'indice dell'ultimo mese inserito: dal mese successivo questo campo è già compilato.
+            </div>
+          </div>
+          <button type="submit" name="aggiungi_mese" value="1" class="btn btn-primary">Mostra il riepilogo</button>
+        </form>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <details class="card"<?= ($errori || $riferimento === null) ? ' open' : '' ?>>
+      <summary class="card-header">📤 Avanzate: importa la tabella completa (CSV)</summary>
       <div class="card-body">
         <?php if ($errori): ?>
           <div class="alert alert-danger"><ul class="mb-0">
@@ -180,7 +291,7 @@ $meseAnno = static fn (int $anno, int $mese): string => sprintf('%02d/%04d', $me
           <a href="<?= $pagina ?>?esporta=1">⬇ Scarica i coefficienti attuali (CSV)</a>
         </div>
       </div>
-    </div>
+    </details>
   </div>
   <div class="col-lg-7">
     <div class="card">
