@@ -229,7 +229,8 @@ include __DIR__ . '/../layout/header.php';
         <form method="post">
           <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
           <div class="mb-3">
-            <label class="form-label fw-bold" for="peep_destinazione">Destinazione urbanistica per il valore dell'area</label>
+            <label class="form-label fw-bold" for="peep_destinazione">Destinazione provvisoria per i comparti senza zona PRG</label>
+            <div class="form-text mt-0 mb-2">Il valore dell'area usa la zona PRG indicata nella scheda di ogni comparto; questa vale solo per quelli che non ce l'hanno ancora.</div>
             <?php if ($peepDestinazioneMancante): ?>
               <div class="alert alert-danger py-2 small">La destinazione impostata (id <?= htmlspecialchars($peepDestinazione) ?>) non esiste più: l'API PEEP risponde senza valore OMI. Scegline una e salva.</div>
             <?php endif; ?>

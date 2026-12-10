@@ -5,6 +5,19 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.3.0] - 2026-12-10
+
+### Novità
+
+- Modulo PEEP: nuovo campo **Zona PRG (destinazione urbanistica)** nella scheda del comparto. Su indicazione dell'ufficio (10/12/2026) il valore dell'area è quello del terreno edificabile "puro" della zona, cioè lo stesso del calcolatore pubblico per il foglio dell'edificio e la zona PRG del comparto (periodo OMI più recente, senza stato conservativo né oneri di adattamento); poi si applicano la riduzione del 25% e il 60%, una sola volta.
+- I comparti senza zona PRG usano provvisoriamente la destinazione PEEP di **Impostazioni** (come finora) e compaiono tra le segnalazioni in **PEEP → Edifici**; l'elenco dei comparti mostra la colonna "Zona PRG".
+- La colonna `id_destinazione` di `peep_comparti` viene aggiunta in automatico al primo accesso, anche dopo il ripristino di un backup precedente.
+
+### Impatto dell'aggiornamento
+
+- Nessun cambiamento finché l'ufficio non indica la zona PRG dei comparti.
+- Dopo, il riscatto e l'affrancazione dei comparti aggiornati **aumentano** in genere, perché il coefficiente della zona edificabile (0,40-0,50) è più alto di quello "Aree PEEP" (0,30) e anche la tipologia OMI può cambiare. Esempio, foglio 6 particella 1218 con zona C2: valore dell'area da 75,00 a 101,25 €/mq.
+
 ## [v3.2.1] - 2026-12-10
 
 ### Correzioni
