@@ -182,6 +182,18 @@ if docker exec smoke-app test -f /var/www/html/admin/peep_edifici.php; then
   else
     echo "FAIL pannello controlli PEEP assente"; fail=1
   fi
+  # Salvataggio vero di un comparto con testo accentato: esercita la validazione
+  # sull'immagine (php:8.6-apache senza mbstring dava 500 solo qui)
+  code="$(curl -s -o smoke-admin.out -w '%{http_code}' -b "$jar" \
+    --data-urlencode "csrf_token=$token" --data 'costruttore=Societ%C3%A0%20di%20prova' \
+    --data 'descrizione=Smoke&ubicazione=&lotto=&data_convenzione=1985-03-04&durata=99&riscatto=1' \
+    --data 'corrispettivo=1000&superficie=100&notaio=&repertorio=&raccolta=' \
+    "$BASE/admin/peep_comparti.php")"
+  if [ "$code" = 302 ]; then
+    echo "OK   302 salvataggio comparto (POST /admin/peep_comparti.php)"
+  else
+    echo "FAIL $code salvataggio comparto"; grep -o 'alert-danger[^<]*<[^<]*' smoke-admin.out | head -3; fail=1
+  fi
   rm -f "$jar" smoke-admin.out
 else
   echo "SKIP admin PEEP assente (immagine precedente alla fase 2)"

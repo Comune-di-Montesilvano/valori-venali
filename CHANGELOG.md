@@ -5,6 +5,13 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.2.1] - 2026-12-10
+
+### Correzioni
+
+- Modulo PEEP: il salvataggio di comparti ed edifici dava errore 500. L'immagine base è passata a PHP 8.6 (`php:8.6-apache`), che non include più l'estensione `mbstring` usata per controllare la lunghezza dei testi. Il controllo ora non la richiede; un testo con codifica non valida viene segnalato nel form invece di dare errore. Lo smoke test salva un comparto con lettere accentate, così un problema simile blocca la release.
+- **Impatto dell'aggiornamento**: nessuno sui calcoli; ripristina la modifica di comparti ed edifici.
+
 ## [v3.2.0] - 2026-12-10
 
 ### Correzioni del calcolo PEEP (indicazioni dell'ufficio del 10/12/2026)
