@@ -401,13 +401,13 @@ function peepValidaNuovoMeseIstat(array $post, ?array $riferimento): array
     if ($foiAttuale === null || $foiAttuale <= 0) {
         $errori[] = sprintf('Indice FOI di %02d/%04d non valido (numero maggiore di zero).', $riferimento['mese'], $riferimento['anno']);
     }
-    $fattore = ($foiNuovo !== null && $foiAttuale !== null && $foiNuovo > 0 && $foiAttuale > 0) ? $foiNuovo / $foiAttuale : null;
-    if ($fattore !== null && ($fattore < PEEP_FOI_FATTORE_MIN || $fattore > PEEP_FOI_FATTORE_MAX)) {
-        $errori[] = sprintf('Variazione del %s%% tra i due indici: controlla i valori inseriti.', formattaImporto(($fattore - 1) * 100, 1));
+    if ($errori !== [] || $anno === null) {
+        return ['errori' => $errori, 'dati' => null];
     }
 
-    if ($errori !== [] || $anno === null || $foiNuovo === null || $foiAttuale === null || $fattore === null) {
-        return ['errori' => $errori, 'dati' => null];
+    $fattore = $foiNuovo / $foiAttuale;
+    if ($fattore < PEEP_FOI_FATTORE_MIN || $fattore > PEEP_FOI_FATTORE_MAX) {
+        return ['errori' => [sprintf('Variazione del %s%% tra i due indici: controlla i valori inseriti.', formattaImporto(($fattore - 1) * 100, 1))], 'dati' => null];
     }
 
     return ['errori' => [], 'dati' => [
