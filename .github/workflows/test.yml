@@ -34,10 +34,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # PHP della CI = PHP dell'immagine di produzione (FROM php:X.Y di docker/php/Dockerfile,
+      # aggiornato da Dependabot): niente versione fissata a parte (era 8.5 con prod 8.6).
+      - name: Versione PHP dall'immagine
+        id: php
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM php:([0-9]+\.[0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM php:<X.Y> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.5'
+          php-version: ${{ steps.php.outputs.version }}
 
       - name: Syntax check (Lint)
         run: |
@@ -60,10 +69,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # PHP della CI = PHP dell'immagine di produzione (FROM php:X.Y di docker/php/Dockerfile,
+      # aggiornato da Dependabot): niente versione fissata a parte (era 8.5 con prod 8.6).
+      - name: Versione PHP dall'immagine
+        id: php
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM php:([0-9]+\.[0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM php:<X.Y> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.5'
+          php-version: ${{ steps.php.outputs.version }}
           tools: composer
           # Copertura dei test (informativa, nessuna soglia): pcov, solo righe.
           coverage: pcov
@@ -160,10 +178,18 @@ jobs:
       # JavaScript e i form che lo smoke test (curl) non esegue. Stesso step del job già
       # required: nessun nuovo check nel ruleset. @playwright/test fissato nel lock di
       # e2e/ (Dependabot npm), Chromium scaricato dalla stessa versione.
+      # Node = major dello stage assets di docker/php/Dockerfile (FROM node:N, Dependabot).
+      - name: Versione Node dall'immagine
+        id: node
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM node:<N> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "major=$v" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node (e2e)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
+          node-version: ${{ steps.node.outputs.major }}
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 

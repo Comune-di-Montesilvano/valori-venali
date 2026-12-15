@@ -2,8 +2,8 @@ name: Trivy version check
 
 # Trivy è fissato a una versione nei workflow e Dependabot non lo aggiorna (è
 # l'input `version:` di trivy-action, non una dipendenza): questo job apre una
-# PR di aggiornamento quando esce una release più nuova da almeno 7 giorni,
-# come il cooldown di Dependabot (una release compromessa e ritirata nel
+# PR di aggiornamento quando esce una release più nuova da almeno 30 giorni,
+# come l'attesa di Dependabot, ComunicaPA #540 (una release compromessa e ritirata nel
 # frattempo non entra mai). La PR va in auto-merge: i suoi check (test.yml,
 # security.yml) girano già con la versione nuova, quindi un binario che non
 # funziona resta fuori dalla coda.
@@ -45,7 +45,7 @@ jobs:
       - name: Confronta versione fissata con ultima release
         id: cmp
         env:
-          COOLDOWN_DAYS: "7"
+          COOLDOWN_DAYS: "30"
         run: |
           set -euo pipefail
           pinned=$(grep -hoE '(version|TRIVY_VERSION): v[0-9]+\.[0-9]+\.[0-9]+' $WORKFLOWS | awk '{print $2}' | sort -u)
@@ -134,7 +134,7 @@ jobs:
           node .github/scripts/gh-commit.mjs --repo "$REPO" --branch "$branch" --base "$(git rev-parse HEAD)" \
             --message "ci: Trivy $LATEST" "${allow[@]}"
           url=$(gh pr create -R "$REPO" --base master --head "$branch" --title "ci: Trivy $LATEST" --body "$(cat <<EOF
-          Aggiorna Trivy da **$PINNED** a **$LATEST** (pubblicata $PUBLISHED, oltre il cooldown di 7 giorni) in \`test.yml\`, \`security.yml\`, \`release.yml\` e \`security-autofix.yml\`.
+          Aggiorna Trivy da **$PINNED** a **$LATEST** (pubblicata $PUBLISHED, oltre l'attesa di 30 giorni) in \`test.yml\`, \`security.yml\`, \`release.yml\` e \`security-autofix.yml\`.
 
           Release notes: https://github.com/aquasecurity/trivy/releases/tag/$LATEST
 

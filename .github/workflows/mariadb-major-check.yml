@@ -1,0 +1,72 @@
+name: MariaDB major check
+
+# Le major di MariaDB sono escluse da Dependabot (dependabot.yml: restiamo su 11 =
+# 11.8 LTS, EOL 2030-02) perché richiedono una migrazione dei dati, mai un bump.
+# Regola (ComunicaPA #541): ogni versione fissata ha chi la segnala. Qui, ogni
+# lunedì, una issue per ogni nuova major LTS (tag `lts` di Docker Hub) più alta di
+# quella fissata in docker-compose.yml: una sola volta per major, anche se la
+# issue viene chiusa (decisione presa). Le major non LTS (rolling) sono citate nel
+# testo ma non aprono issue.
+on:
+  schedule:
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mariadb-major-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confronta major fissata con le major pubblicate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pinned=$(sed -nE 's/^\s*image:\s*mariadb:([0-9]+)[@:].*/\1/p' docker-compose.yml | head -n1)
+          [ -n "$pinned" ] || { echo "::error::mariadb:<major> non trovato in docker-compose.yml"; exit 1; }
+
+          # Tag numerici (major) e `lts` con i loro digest: la major LTS è quella col digest di `lts`.
+          tags=$(curl -fsSL --retry 3 'https://hub.docker.com/v2/repositories/library/mariadb/tags?page_size=100' \
+            | jq -r '.results[] | select(.name | test("^([0-9]+|lts)$")) | "\(.name) \(.digest)"')
+          lts_digest=$(awk '$1 == "lts" { print $2 }' <<<"$tags")
+          lts=$(awk -v d="$lts_digest" '$1 ~ /^[0-9]+$/ && $2 == d { print $1 }' <<<"$tags" | sort -n | tail -1)
+          newest=$(awk '$1 ~ /^[0-9]+$/ { print $1 }' <<<"$tags" | sort -n | tail -1)
+          echo "Fissata: $pinned · LTS: ${lts:-?} · più recente: ${newest:-?}"
+          { [[ "$lts" =~ ^[0-9]+$ ]] && [[ "$newest" =~ ^[0-9]+$ ]]; } || { echo "::error::Tag Docker Hub inattesi"; exit 1; }
+
+          if (( lts <= pinned )); then echo "Nessuna major LTS più recente di $pinned."; exit 0; fi
+          title="Nuova major LTS di MariaDB: $lts (fissata $pinned)"
+          existing=$(gh issue list -R "$REPO" --state all --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          [ -n "$existing" ] && { echo "Issue già aperta in passato: #$existing"; exit 0; }
+          gh issue create -R "$REPO" --title "$title" --body "$(cat <<EOF
+          Su Docker Hub \`mariadb:lts\` punta ora alla major **$lts**; nello stack è fissata la **$pinned** (\`docker-compose.yml\`, \`docker/db/Dockerfile\`). Major più recente pubblicata (anche non LTS): **$newest**.
+
+          Dependabot ignora le major di MariaDB: il passaggio è manuale.
+          - Confrontare la data di fine supporto della $lts con quella della $pinned (11.8 LTS: 2030-02).
+          - Backup (\`admin/backup.php\` e \`mariadb-dump\`), cambio di \`image:\` nel compose e nel Dockerfile del DB, avvio con \`MARIADB_AUTO_UPGRADE=1\`, smoke test.
+          - Ricordare che il compose su master è quello di produzione (Portainer).
+
+          Se si resta sulla $pinned, chiudere la issue con la motivazione: non verrà riaperta per la $lts.
+
+          _Issue aperta da \`mariadb-major-check.yml\`._
+          EOF
+          )"

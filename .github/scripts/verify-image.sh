@@ -14,7 +14,13 @@ TAG="${1:?uso: $0 <tag immagine, es. v2.5.0 o latest>}"
 CLI="${CONTAINER_CLI:-docker}"
 REPO="Comune-di-Montesilvano/valori-venali"
 IMAGE="ghcr.io/comune-di-montesilvano/valori-venali"
-COSIGN="ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d"
+# Cosign = immagine del servizio verify-image del compose (unica fonte, aggiornata da
+# Dependabot docker-compose; entrypoint cosign anche nella variante -dev). Senza checkout
+# del repo: COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:<tag>@sha256:<digest>.
+COMPOSE="$(dirname "$0")/../../docker-compose.yml"
+COSIGN="${COSIGN_IMAGE:-$(tr -d '\r' < "$COMPOSE" 2>/dev/null \
+  | sed -n 's#^[[:space:]]*image:[[:space:]]*\(ghcr\.io/sigstore/cosign/cosign:[^[:space:]]*@sha256:[0-9a-f]\{64\}\).*#\1#p' | head -n1)}"
+[ -n "$COSIGN" ] || { echo "ERRORE: immagine cosign non trovata in $COMPOSE (impostare COSIGN_IMAGE)" >&2; exit 1; }
 # Solo firme fatte da release.yml di questo repo, su un tag v* o sul rebuild da master.
 IDENTITY="^https://github.com/${REPO}/\.github/workflows/release\.yml@refs/(tags/v.*|heads/master)$"
 ISSUER="https://token.actions.githubusercontent.com"

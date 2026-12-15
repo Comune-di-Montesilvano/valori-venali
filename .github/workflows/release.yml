@@ -541,10 +541,19 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Node = major dello stage assets di docker/php/Dockerfile (FROM node:N, Dependabot).
+      - name: Versione Node dall'immagine
+        id: node
+        if: steps.has.outputs.run == 'true'
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM node:([0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM node:<N> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "major=$v" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.has.outputs.run == 'true'
         with:
-          node-version: 24
+          node-version: ${{ steps.node.outputs.major }}
 
       - name: Playwright (install)
         if: steps.has.outputs.run == 'true'
