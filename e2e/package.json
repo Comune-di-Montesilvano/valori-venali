@@ -1,0 +1,11 @@
+{
+  "name": "valori-venali-e2e",
+  "private": true,
+  "description": "Test end-to-end Playwright (solo CI: .github/scripts/e2e.sh). Non entra nell'immagine.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

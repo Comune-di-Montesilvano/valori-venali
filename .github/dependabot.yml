@@ -55,9 +55,11 @@ updates:
       prefix: chore
       include: scope
 
-  # Bootstrap Italia (asset self-hosted)
+  # Bootstrap Italia (asset self-hosted) e Playwright dei test e2e (solo CI)
   - package-ecosystem: npm
-    directory: "/"
+    directories:
+      - "/"
+      - "/e2e"
     schedule:
       interval: daily
       time: "01:00"
