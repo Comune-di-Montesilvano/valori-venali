@@ -5,6 +5,14 @@ Modifiche rilevanti per chi installa o aggiorna l'applicativo. Ogni versione ind
 <!-- Prima di creare un tag vX.Y.Z aggiungere qui la sezione "## [vX.Y.Z] - AAAA-MM-GG":
      release.yml si ferma se manca e la usa come note della GitHub Release. -->
 
+## [v3.4.1] - 2026-12-15
+
+### Manutenzione
+
+- Aggiornate le dipendenze JavaScript dell'immagine (lockfile npm), solo versioni pubblicate da almeno 7 giorni.
+- Ogni release e ogni ricostruzione automatica dell'immagine viene ora provata con test end-to-end nel browser (login, import CSV OMI a pezzi, calcolatore, API) prima di essere pubblicata.
+- **Impatto dell'aggiornamento**: nessuno su calcoli, dati e configurazione.
+
 ## [v3.4.0] - 2026-12-10
 
 ### Novità
