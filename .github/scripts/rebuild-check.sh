@@ -21,7 +21,8 @@
 # Nessuna causa → skip=true. Un controllo che non riesce a verificare conta
 # come causa (fallire chiusi = ricostruire): mai uno skip per un errore.
 #
-# Output (GITHUB_OUTPUT): skip, reason, target, version, pending_deps.
+# Output (GITHUB_OUTPUT): skip, reason, target, version, pending_deps,
+# code_changed (causa a: il codice dell'immagine cambia → release.yml esegue gli e2e).
 #   IMAGE=ghcr.io/<owner>/valori-venali MAIN_REF=origin/master .github/scripts/rebuild-check.sh
 # Richiede docker, git (storia e tag completi), jq, trivy.
 set -euo pipefail
@@ -140,6 +141,7 @@ fi
   echo "target=$target"
   echo "version=$version"
   echo "pending_deps=$pending"
+  if [[ "$a" == no ]]; then echo "code_changed=false"; else echo "code_changed=true"; fi
 } >>"$OUT"
 
 {

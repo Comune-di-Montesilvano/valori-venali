@@ -8,7 +8,8 @@ name: Build & Push Container
 #     non entra MAI in latest.
 # Pipeline: build → push solo per digest → Trivy (tag: bloccante; rebuild:
 # nessuna regressione rispetto a latest) → SBOM + attestazioni
-# + firma cosign → smoke test sul digest → solo allora i tag.
+# + firma cosign → smoke test (+ e2e Playwright se il codice cambia) sul
+# digest → solo allora i tag.
 on:
   push:
     tags: [ "v*" ]
@@ -56,6 +57,8 @@ jobs:
       tags: ${{ steps.mode.outputs.tags }}
       reason: ${{ steps.mode.outputs.reason || steps.check.outputs.reason }}
       pkg_refresh: ${{ steps.mode.outputs.pkg_refresh }}
+      # Codice dell'immagine cambiato (tag, rebuild manuale, causa a): fa girare gli e2e.
+      code_changed: ${{ (github.ref_type == 'tag' || steps.mode.outputs.force == 'true') && 'true' || steps.check.outputs.code_changed || 'false' }}
     steps:
       # Traffico in uscita limitato agli host elencati. Release fallita per
       # "blocked" → host nel log del post-step harden-runner: aggiungerlo qui
@@ -485,10 +488,100 @@ jobs:
         if: failure()
         run: cat src/smoke-app.log || true
 
+  # Test e2e Playwright (e2e/, .github/scripts/e2e.sh) sul digest, in parallelo a
+  # smoke, solo se il codice dell'immagine cambia (code_changed: tag, rebuild
+  # manuale, causa a = nuovi merge di dipendenze dopo l'ultimo tag): le sole patch
+  # di sistema o CVE (cause b/c) passano dal solo smoke, come su ComunicaPA.
+  # Test e script dalla sorgente dell'immagine (un tag precedente agli e2e li
+  # salta). Fallito → publish fermo, latest invariato: nessun bypass, per scelta.
+  e2e:
+    needs: [ setup, build-push ]
+    if: needs.build-push.outputs.publish != 'false' && needs.setup.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # Host dal log harden-runner (audit) del job Docker Build Test di test.yml:
+      # Playwright (npm, browser, dipendenze apt di Chromium) + Docker Hub per MariaDB.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            registry.npmjs.org:443
+            cdn.playwright.dev:443
+            playwright.download.prss.microsoft.com:443
+            storage.googleapis.com:443
+            azure.archive.ubuntu.com:80
+            azure.archive.ubuntu.com:443
+            esm.ubuntu.com:443
+            packages.microsoft.com:443
+            nodejs.org:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.setup.outputs.source }}
+          persist-credentials: false
+
+      - name: e2e presenti nella sorgente?
+        id: has
+        run: |
+          if [ -f e2e/package-lock.json ] && [ -x .github/scripts/e2e.sh ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Sorgente senza e2e (tag precedente): test saltati"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.has.outputs.run == 'true'
+        with:
+          node-version: 24
+
+      - name: Playwright (install)
+        if: steps.has.outputs.run == 'true'
+        working-directory: e2e
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Test e2e (Playwright)
+        if: steps.has.outputs.run == 'true'
+        env:
+          CI: "true"
+          DIGEST: ${{ needs.build-push.outputs.digest }}
+        run: |
+          docker pull -q "$IMAGE@$DIGEST"
+          .github/scripts/e2e.sh "$IMAGE@$DIGEST"
+
+      - name: Log app (se e2e fallisce)
+        if: failure()
+        run: cat e2e-app.log || true
+
+      - name: Report Playwright
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report-${{ github.run_id }}
+          path: e2e/playwright-report/
+          retention-days: 3
+
   # Solo ora l'immagine diventa raggiungibile per tag (indice copiato così
   # com'è, attestazioni comprese).
   publish:
-    needs: [ setup, build-push, smoke ]
+    needs: [ setup, build-push, smoke, e2e ]
+    # e2e saltato (nessun cambio di codice) vale come verde; fallito o cancellato no.
+    if: >-
+      !cancelled() && needs.smoke.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs.e2e.result)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

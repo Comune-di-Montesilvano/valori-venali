@@ -31,3 +31,7 @@ vendor/
 # Report e risultati dei test e2e Playwright
 e2e/test-results/
 e2e/playwright-report/
+
+# Copertura PHPUnit (CI)
+coverage.txt
+coverage-html/

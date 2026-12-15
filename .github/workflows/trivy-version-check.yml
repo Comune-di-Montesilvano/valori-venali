@@ -56,9 +56,21 @@ jobs:
 
           # Chiamata anonima: l'org aquasecurity ha una IP allow list che rifiuta
           # il GITHUB_TOKEN dei runner (HTTP 403) anche su risorse pubbliche.
-          release=$(curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/aquasecurity/trivy/releases/latest \
-            | jq -r '[.tag_name, .published_at] | @tsv')
+          # L'API anonima a volte risponde 403 (rate limit per IP, condiviso tra
+          # runner: run del 2026-12-15): ripiego sul feed Atom delle release (niente API).
+          if ! release=$(curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' \
+              https://api.github.com/repos/aquasecurity/trivy/releases/latest \
+              | jq -er '[.tag_name, .published_at] | @tsv'); then
+            echo "::warning::API GitHub non disponibile, uso il feed Atom delle release"
+            # Release stabili (vX.Y.Z) con data, la più alta per versione.
+            release=$(curl -fsSL --retry 3 https://github.com/aquasecurity/trivy/releases.atom \
+              | tr -d '\n' | sed 's#<entry>#\n<entry>#g' | grep '^<entry>' \
+              | while read -r e; do
+                  t=$(grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+"' <<<"$e" | head -1 | sed -E 's#releases/tag/(.*)"#\1#')
+                  u=$(grep -oE '<updated>[^<]+' <<<"$e" | head -1 | sed 's/<updated>//')
+                  if [ -n "$t" ]; then printf '%s\t%s\n' "$t" "$u"; fi
+                done | sort -V -k1,1 | tail -1)
+          fi
           latest=$(cut -f1 <<<"$release")
           published=$(cut -f2 <<<"$release")
           # Dato esterno: finisce in sed e nei file dei workflow, solo forma vX.Y.Z.
