@@ -1,4 +1,4 @@
-// node --test .github/scripts/test/ (job "PHP Tests" di test.yml)
+// node --test '.github/scripts/test/*.test.mjs' (job "PHP Tests" di test.yml)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allowedMatcher, buildFileChanges } from '../gh-commit.mjs';

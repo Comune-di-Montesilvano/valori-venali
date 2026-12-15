@@ -81,7 +81,7 @@ jobs:
 
       # Script dei bot (commit verificati con allowlist): test su input fissi.
       - name: Test degli script CI
-        run: node --test .github/scripts/test/
+        run: node --test '.github/scripts/test/*.test.mjs'
 
   docker-build:
     name: Docker Build Test
