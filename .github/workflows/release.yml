@@ -38,7 +38,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/comune-di-montesilvano/valori-venali
-  TRIVY_VERSION: v0.76.1
+  TRIVY_VERSION: v0.77.0
 
 jobs:
   setup:

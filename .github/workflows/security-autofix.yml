@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TRIVY_VERSION: v0.76.1
+  TRIVY_VERSION: v0.77.0
 
 jobs:
   autofix:
