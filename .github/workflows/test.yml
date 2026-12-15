@@ -79,6 +79,10 @@ jobs:
       - name: PHPUnit
         run: composer test
 
+      # Script dei bot (commit verificati con allowlist): test su input fissi.
+      - name: Test degli script CI
+        run: node --test .github/scripts/test/
+
   docker-build:
     name: Docker Build Test
     runs-on: ubuntu-latest
@@ -99,7 +103,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           # Versione fissa: un rilascio Trivy compromesso non entra in automatico.
-          # trivy-version-check.yml apre una issue quando ne esce una nuova.
+          # trivy-version-check.yml apre una PR in auto-merge quando ne esce una nuova.
           version: v0.76.1
           scan-type: config
           scan-ref: docker/php/Dockerfile

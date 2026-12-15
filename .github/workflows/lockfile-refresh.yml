@@ -1,0 +1,114 @@
+name: Refresh lockfile
+
+# Dependabot aggiorna solo le dipendenze dirette: le transitive (npm sotto
+# bootstrap-italia, Composer sotto PHPUnit/PHPStan) restano ferme alla versione
+# del lockfile anche quando esce una patch. Qui, ogni notte, tutto il lockfile
+# va all'ultima versione ammessa dai range, con lo stesso cooldown di
+# Dependabot (7 giorni): npm con `--before`, Composer scartando l'aggiornamento
+# se una versione nuova ha meno di 7 giorni (campo `time` del lock).
+# Se cambia qualcosa apre (o sostituisce) la PR `deps/lockfile-refresh` in
+# auto-merge: gate = i soliti required check (build, smoke, e2e, Trivy, audit)
+# e merge dalla merge queue. Preso da ComunicaPA.
+# Token GitHub App: push e PR fatti con GITHUB_TOKEN non farebbero partire i
+# check. Commit via API (gh-commit.mjs): «Verified», nessuna credenziale git
+# nel runner, solo i file dei lockfile/manifest.
+# Il merge conta come aggiornamento dipendenze per :latest (rebuild-check.sh).
+on:
+  schedule:
+    # 02:00 UTC: dopo il giro Dependabot (01:00 Europe/Rome), prima del rebuild di latest (04:30).
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockfile-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BRANCH: deps/lockfile-refresh
+      COOLDOWN_DAYS: "7"
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer
+          coverage: none
+
+      # Transitive npm all'ultima versione dei range pubblicata da almeno 7 giorni.
+      # --ignore-scripts: nessuno script dei pacchetti eseguito nel runner.
+      - name: npm update
+        run: |
+          set -euo pipefail
+          before=$(date -u -d "-${COOLDOWN_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
+          npm update --package-lock-only --ignore-scripts --before="$before"
+          if [ -d e2e ] && [ -f e2e/package-lock.json ]; then
+            npm update --prefix e2e --package-lock-only --ignore-scripts --before="$before"
+          fi
+
+      # Composer non ha un'età minima: si aggiorna, poi ogni pacchetto cambiato deve avere
+      # `time` più vecchio del cooldown, altrimenti il lock torna com'era (si riprova domani).
+      - name: composer update
+        run: |
+          set -euo pipefail
+          cp composer.lock "$RUNNER_TEMP/composer.lock.orig"
+          composer update --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          limit=$(date -u -d "-${COOLDOWN_DAYS} days" +%s)
+          young=$(jq -r --slurpfile old "$RUNNER_TEMP/composer.lock.orig" --argjson limit "$limit" '
+            ($old[0] | [.packages[], ."packages-dev"[]] | map({(.name): .version}) | add) as $prev
+            | [.packages[], ."packages-dev"[]]
+            | map(select($prev[.name] != .version))
+            | map(select((.time // "1970-01-01T00:00:00+00:00") | sub("\\+00:00$"; "Z") | fromdateiso8601 > $limit))
+            | map("\(.name) \(.version) (\(.time))") | .[]' composer.lock)
+          if [ -n "$young" ]; then
+            echo "::notice::Composer: versioni con meno di $COOLDOWN_DAYS giorni, lock invariato:"
+            echo "$young"
+            cp "$RUNNER_TEMP/composer.lock.orig" composer.lock
+          fi
+
+      - name: Token GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DEPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
+          # Solo il branch deps/lockfile-refresh e la sua PR.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: PR con auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Lockfile già aggiornati."
+            exit 0
+          fi
+          git diff --stat
+          # Sempre ripartendo da master: la PR della notte prima viene sostituita. Un file
+          # fuori da --allow (un tool che scrive altrove) fa fallire il commit.
+          node .github/scripts/gh-commit.mjs --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
+            --base "$(git rev-parse HEAD)" \
+            --allow package-lock.json --allow composer.lock --allow e2e/package-lock.json \
+            --message $'chore(deps): refresh lockfile\n\nDipendenze transitive all\'ultima versione ammessa dai range, pubblicata da almeno 7 giorni.'
+          pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            gh pr create --head "$BRANCH" --base master --title 'chore(deps): refresh lockfile' \
+              --body 'Aggiornamento notturno delle dipendenze transitive (`lockfile-refresh.yml`, cooldown 7 giorni), mergiato in automatico a CI verde.'
+          fi
+          gh pr merge --auto "$BRANCH"

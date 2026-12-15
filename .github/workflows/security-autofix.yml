@@ -1,0 +1,164 @@
+name: Autofix sicurezza
+
+# Correzioni autonome delle vulnerabilità con versione corretta (logica in
+# .github/scripts/security-autofix.sh): npm di produzione, Composer, digest
+# delle immagini base php e mariadb. Rete di sicurezza per quando Dependabot
+# non apre l'alert o il cooldown di 7 giorni ferma la PR raggruppata
+# (eccezione voluta al cooldown: solo per vulnerabilità note, versioni
+# pubblicate da almeno 48h). Preso da ComunicaPA (versione ridotta).
+# Una PR sul branch fisso `security-autofix` in auto-merge: merge queue e
+# required check come ogni altra PR. Se resta aperta più di 24 ore (check
+# rossi, conflitto) la issue "Autofix sicurezza: intervento manuale" lo
+# segnala, insieme alle vulnerabilità senza correzione applicabile; senza
+# niente da segnalare la issue si chiude.
+# Il merge conta come aggiornamento dipendenze per :latest (rebuild-check.sh):
+# il rebuild delle 04:30 lo pubblica.
+on:
+  schedule:
+    # Dopo Dependabot (01:00 Europe/Rome) e lockfile-refresh (02:00 UTC), prima del rebuild (04:30).
+    - cron: "30 2 * * *"
+  # Sicurezza fallita su master (push o giro giornaliero): advisory nuovi da correggere subito.
+  workflow_run:
+    workflows: [Sicurezza]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Applica anche versioni/digest con meno di 48h"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Solo analisi: riepilogo nel log, nessuna PR e nessuna issue"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-autofix
+  cancel-in-progress: false
+
+env:
+  TRIVY_VERSION: v0.76.1
+
+jobs:
+  autofix:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'failure' &&
+       contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      BRANCH: security-autofix
+      ISSUE_TITLE: "Autofix sicurezza: intervento manuale"
+      DRY_RUN: ${{ inputs.dry_run == true }}
+      FORCE: ${{ inputs.force == true }}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer
+          coverage: none
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+
+      - name: Correzioni
+        run: .github/scripts/security-autofix.sh
+
+      - name: Riepilogo
+        if: always()
+        run: |
+          {
+            echo "## Correzioni applicate"; cat autofix-summary.md 2>/dev/null || true
+            echo; echo "## Da segnalare"; cat autofix-residual.md 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Token GitHub App
+        id: app
+        if: env.DRY_RUN != 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DEPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
+          # Solo il branch security-autofix e la sua PR.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: PR con auto-merge
+        id: pr
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          files=(package-lock.json package.json composer.lock docker/php/Dockerfile docker/db/Dockerfile docker-compose.yml)
+          pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
+          if git diff --quiet -- "${files[@]}"; then
+            echo "Niente da correggere."
+            # Correzione già arrivata su master per altra via: la PR aperta non serve più.
+            if [ -n "$pr" ]; then gh pr close "$pr" --comment "Nessuna correzione più necessaria su master." --delete-branch; fi
+            exit 0
+          fi
+          # Stesse correzioni della PR già aperta: niente nuovo commit (non riparte la CI).
+          if [ -n "$pr" ] && git fetch -q --depth=1 origin "$BRANCH" \
+             && git diff --quiet FETCH_HEAD -- "${files[@]}"; then
+            echo "PR #$pr già aperta con le stesse correzioni."
+            gh pr merge --auto "$pr" || true
+            exit 0
+          fi
+          git diff --stat
+          allow=(); for f in "${files[@]}"; do allow+=(--allow "$f"); done
+          node .github/scripts/gh-commit.mjs --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
+            --base "$(git rev-parse HEAD)" "${allow[@]}" \
+            --message "$(printf 'fix(deps): correzioni di sicurezza automatiche\n\n%s' "$(cat autofix-summary.md)")"
+          body=$(printf '%s\n\n%s\n\n%s' \
+            'Correzioni automatiche di vulnerabilità note (`security-autofix.yml`): versioni pubblicate da almeno 48 ore, mergiate in automatico a CI verde.' \
+            "$(cat autofix-summary.md)" '_PR aperta da `security-autofix.yml`._')
+          if [ -z "$pr" ]; then
+            gh pr create --head "$BRANCH" --base master --title 'fix(deps): correzioni di sicurezza automatiche' --body "$body"
+          else
+            gh pr edit "$pr" --body "$body"
+          fi
+          gh pr merge --auto "$BRANCH"
+
+      # Issue unica per ciò che richiede un umano: vulnerabilità senza correzione
+      # applicabile e PR autofix ferma da più di 24 ore. Chiusa quando non c'è niente.
+      - name: Issue di stato
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp autofix-residual.md report.md
+          stale=$(gh pr list --head "$BRANCH" --state open --json number,createdAt \
+            --jq '.[] | select((now - (.createdAt | fromdateiso8601)) > 86400) | .number')
+          if [ -n "$stale" ]; then
+            echo "- PR #$stale aperta da più di 24 ore: controllare check e merge queue" >> report.md
+          fi
+          issue=$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -s report.md ]; then
+            body=$(printf '%s\n\n%s\n\n%s' "Aggiornato da [questo run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." \
+              "$(cat report.md)" '_Issue gestita da `security-autofix.yml`: si chiude da sola quando non resta niente da segnalare._')
+            if [ -n "$issue" ]; then gh issue edit "$issue" --body "$body"; else gh issue create --title "$ISSUE_TITLE" --body "$body"; fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Niente da segnalare (run $GITHUB_RUN_ID)."
+          fi

@@ -40,9 +40,27 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # Cambio del tag dell'immagine `php` (es. 8.6 → 8.7): per Dependabot è una minor,
+      # per noi un upgrade del runtime (8.6 ha tolto mbstring dall'immagine: 500 in
+      # produzione, v3.2.1). Resta manuale come le major. Il solo cambio di digest sullo
+      # stesso tag (update-type vuoto) va in auto-merge. Come il tag `python` di ComunicaPA.
+      - name: Upgrade del runtime PHP?
+        id: runtime
+        env:
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          manual=false
+          if [ "$ECOSYSTEM" = docker ] && [ "$UPDATE_TYPE" = version-update:semver-minor ] \
+             && tr ', ' '\n\n' <<<"$DEPS" | grep -qx php; then
+            manual=true
+          fi
+          echo "manual=$manual" >> "$GITHUB_OUTPUT"
+
       - name: Token GitHub App
         id: app
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: steps.meta.outputs.update-type != 'version-update:semver-major' && steps.runtime.outputs.manual != 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.DEPS_APP_CLIENT_ID }}
@@ -60,6 +78,15 @@ jobs:
         if: steps.meta.outputs.update-type == 'version-update:semver-major' && github.event.action == 'opened'
         run: |
           gh pr comment "$PR_URL" --body "⚠️ **Major update** (\`$DEPS\`): non mergiata in automatico, serve review manuale."
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Segnala upgrade del runtime PHP
+        if: steps.runtime.outputs.manual == 'true' && github.event.action == 'opened'
+        run: |
+          gh pr comment "$PR_URL" --body "⚠️ **Nuova versione di PHP** nell'immagine (\`$DEPS\`): non mergiata in automatico. Verificare estensioni e deprecazioni (es. mbstring tolto in 8.6), poi \`gh pr merge --auto\`."
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           DEPS: ${{ steps.meta.outputs.dependency-names }}
