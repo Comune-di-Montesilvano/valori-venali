@@ -118,7 +118,7 @@ jobs:
         with:
           # Versione fissa: un rilascio Trivy compromesso non entra in automatico.
           # trivy-version-check.yml apre una PR in auto-merge quando ne esce una nuova.
-          version: v0.76.1
+          version: v0.77.0
           scan-type: config
           scan-ref: docker/php/Dockerfile
           severity: CRITICAL,HIGH
@@ -196,7 +196,7 @@ jobs:
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          version: v0.76.1
+          version: v0.77.0
           image-ref: valori-venali:ci
           severity: CRITICAL,HIGH
           ignore-unfixed: true
