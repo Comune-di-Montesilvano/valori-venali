@@ -82,7 +82,7 @@ jobs:
   docker-build:
     name: Docker Build Test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -136,6 +136,42 @@ jobs:
       - name: Log app (se smoke test fallisce)
         if: failure()
         run: cat smoke-app.log || true
+
+      # Test end-to-end nel browser (Playwright, e2e/): import CSV OMI oltre 1 MB con
+      # l'upload a pezzi, calcolatore pubblico, API OMI, login/logout admin. Copre il
+      # JavaScript e i form che lo smoke test (curl) non esegue. Stesso step del job già
+      # required: nessun nuovo check nel ruleset. @playwright/test fissato nel lock di
+      # e2e/ (Dependabot npm), Chromium scaricato dalla stessa versione.
+      - name: Setup Node (e2e)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Playwright (install)
+        working-directory: e2e
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Test e2e (Playwright)
+        env:
+          CI: "true"
+        run: .github/scripts/e2e.sh valori-venali:ci
+
+      - name: Log app (se e2e fallisce)
+        if: failure()
+        run: cat e2e-app.log || true
+
+      # Report HTML con trace e screenshot dei test falliti (nessun dato dei run riusciti).
+      - name: Report Playwright
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report-${{ github.run_id }}
+          path: e2e/playwright-report/
+          retention-days: 3
 
       # Scan CVE dell'immagine appena buildata — bloccante su HIGH/CRITICAL
       # con fix disponibile.
