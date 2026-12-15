@@ -3,9 +3,9 @@ name: Autofix sicurezza
 # Correzioni autonome delle vulnerabilità con versione corretta (logica in
 # .github/scripts/security-autofix.sh): npm di produzione, Composer, digest
 # delle immagini base php e mariadb. Rete di sicurezza per quando Dependabot
-# non apre l'alert o il cooldown di 7 giorni ferma la PR raggruppata
-# (eccezione voluta al cooldown: solo per vulnerabilità note, versioni
-# pubblicate da almeno 48h). Preso da ComunicaPA (versione ridotta).
+# non apre l'alert o l'attesa di 30 giorni ferma la PR raggruppata
+# (eccezione voluta all'attesa, solo per vulnerabilità note: HIGH/CRITICAL con versioni
+# pubblicate da 48h, le altre gravità da 30 giorni, ComunicaPA #540).
 # Una PR sul branch fisso `security-autofix` in auto-merge: merge queue e
 # required check come ogni altra PR. Se resta aperta più di 24 ore (check
 # rossi, conflitto) la issue "Autofix sicurezza: intervento manuale" lo
@@ -69,10 +69,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # PHP della CI = PHP dell'immagine di produzione (FROM php:X.Y di docker/php/Dockerfile,
+      # aggiornato da Dependabot): niente versione fissata a parte (era 8.5 con prod 8.6).
+      - name: Versione PHP dall'immagine
+        id: php
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM php:([0-9]+\.[0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM php:<X.Y> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.5'
+          php-version: ${{ steps.php.outputs.version }}
           tools: composer
           coverage: none
 
@@ -110,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           set -euo pipefail
-          files=(package-lock.json package.json composer.lock docker/php/Dockerfile docker/db/Dockerfile docker-compose.yml)
+          files=(package-lock.json package.json e2e/package-lock.json e2e/package.json composer.lock docker/php/Dockerfile docker/db/Dockerfile docker-compose.yml)
           pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
           if git diff --quiet -- "${files[@]}"; then
             echo "Niente da correggere."

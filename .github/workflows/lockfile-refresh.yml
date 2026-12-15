@@ -3,9 +3,14 @@ name: Refresh lockfile
 # Dependabot aggiorna solo le dipendenze dirette: le transitive (npm sotto
 # bootstrap-italia, Composer sotto PHPUnit/PHPStan) restano ferme alla versione
 # del lockfile anche quando esce una patch. Qui, ogni notte, tutto il lockfile
-# va all'ultima versione ammessa dai range, con lo stesso cooldown di
-# Dependabot (7 giorni): npm con `--before`, Composer scartando l'aggiornamento
-# se una versione nuova ha meno di 7 giorni (campo `time` del lock).
+# va all'ultima versione ammessa dai range, con la stessa attesa di
+# Dependabot (30 giorni, come ComunicaPA #540): npm con `--before`, Composer
+# scartando l'aggiornamento se una versione nuova ha meno di 30 giorni (campo
+# `time` del lock). L'attesa vale solo per le versioni NUOVE: `npm update
+# --before` declasserebbe quelle già nel lock più giovani (security update,
+# autofix a 48h), quindi un lockfile con declassamenti si salta
+# (lock-downgrades.mjs), e anche uno che npm non riesce a risolvere (pin
+# esatto più giovane dell'attesa, es. @playwright/test): si riprova la notte dopo.
 # Se cambia qualcosa apre (o sostituisce) la PR `deps/lockfile-refresh` in
 # auto-merge: gate = i soliti required check (build, smoke, e2e, Trivy, audit)
 # e merge dalla merge queue. Preso da ComunicaPA.
@@ -32,7 +37,7 @@ jobs:
     timeout-minutes: 15
     env:
       BRANCH: deps/lockfile-refresh
-      COOLDOWN_DAYS: "7"
+      COOLDOWN_DAYS: "30"
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -42,23 +47,42 @@ jobs:
         with:
           persist-credentials: false
 
+      # PHP della CI = PHP dell'immagine di produzione (FROM php:X.Y di docker/php/Dockerfile,
+      # aggiornato da Dependabot): niente versione fissata a parte (era 8.5 con prod 8.6).
+      - name: Versione PHP dall'immagine
+        id: php
+        run: |
+          v=$(tr -d '\r' < docker/php/Dockerfile | sed -nE 's/^FROM php:([0-9]+\.[0-9]+)-.*/\1/p' | head -n1)
+          [ -n "$v" ] || { echo "::error::FROM php:<X.Y> non trovato in docker/php/Dockerfile"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.5'
+          php-version: ${{ steps.php.outputs.version }}
           tools: composer
           coverage: none
 
-      # Transitive npm all'ultima versione dei range pubblicata da almeno 7 giorni.
+      # Transitive npm all'ultima versione dei range pubblicata da almeno COOLDOWN_DAYS.
       # --ignore-scripts: nessuno script dei pacchetti eseguito nel runner.
       - name: npm update
         run: |
           set -euo pipefail
           before=$(date -u -d "-${COOLDOWN_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
-          npm update --package-lock-only --ignore-scripts --before="$before"
-          if [ -d e2e ] && [ -f e2e/package-lock.json ]; then
-            npm update --prefix e2e --package-lock-only --ignore-scripts --before="$before"
-          fi
+          for dir in . e2e; do
+            [ -f "$dir/package-lock.json" ] || continue
+            cp "$dir/package-lock.json" "$RUNNER_TEMP/lock.orig"
+            if ! npm update --prefix "$dir" --package-lock-only --ignore-scripts --before="$before"; then
+              echo "::notice::$dir: npm non risolve con l'attesa di $COOLDOWN_DAYS giorni (pin esatto più giovane?), lock invariato"
+              cp "$RUNNER_TEMP/lock.orig" "$dir/package-lock.json"
+              continue
+            fi
+            if ! down=$(node .github/scripts/lock-downgrades.mjs "$RUNNER_TEMP/lock.orig" "$dir/package-lock.json"); then
+              echo "::notice::$dir: il refresh declasserebbe versioni più giovani di $COOLDOWN_DAYS giorni, lock invariato:"
+              echo "$down"
+              cp "$RUNNER_TEMP/lock.orig" "$dir/package-lock.json"
+            fi
+          done
 
       # Composer non ha un'età minima: si aggiorna, poi ogni pacchetto cambiato deve avere
       # `time` più vecchio del cooldown, altrimenti il lock torna com'era (si riprova domani).
@@ -105,10 +129,10 @@ jobs:
           node .github/scripts/gh-commit.mjs --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
             --base "$(git rev-parse HEAD)" \
             --allow package-lock.json --allow composer.lock --allow e2e/package-lock.json \
-            --message $'chore(deps): refresh lockfile\n\nDipendenze transitive all\'ultima versione ammessa dai range, pubblicata da almeno 7 giorni.'
+            --message $'chore(deps): refresh lockfile\n\nDipendenze transitive all\'ultima versione ammessa dai range, pubblicata da almeno 30 giorni.'
           pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
           if [ -z "$pr" ]; then
             gh pr create --head "$BRANCH" --base master --title 'chore(deps): refresh lockfile' \
-              --body 'Aggiornamento notturno delle dipendenze transitive (`lockfile-refresh.yml`, cooldown 7 giorni), mergiato in automatico a CI verde.'
+              --body 'Aggiornamento notturno delle dipendenze transitive (`lockfile-refresh.yml`, attesa 30 giorni), mergiato in automatico a CI verde.'
           fi
           gh pr merge --auto "$BRANCH"
