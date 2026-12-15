@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Rebuild giornaliero di :latest (release.yml, schedule e dry_run).
 #
-# Target di :latest = ultimo tag vX.Y.Z + i commit Dependabot che lo seguono su
-# master, fino al primo commit umano non rilasciato. Contano solo i commit che
+# Target di :latest = ultimo tag vX.Y.Z + i commit Dependabot (o dei bot di
+# lockfile-refresh/security-autofix, DEPS_AUTHORS) che lo seguono su master,
+# fino al primo commit umano non rilasciato. Contano solo i commit che
 # toccano l'immagine (IMAGE_PATHS):
 #   - umano che non tocca l'immagine (CI, compose, docs, initdb): non blocca;
 #   - Dependabot che non tocca l'immagine (Action, compose, docker/db): non
@@ -46,9 +47,13 @@ pending=0
 # Cosa finisce nell'immagine app (build context di docker/php/Dockerfile).
 IMAGE_PATHS=(src docker/php package.json package-lock.json .dockerignore)
 touches_image() { [[ -n "$(git diff-tree --no-commit-id --name-only -r "$1" -- "${IMAGE_PATHS[@]}")" ]]; }
+# Aggiornamenti dipendenze = Dependabot + i workflow che committano col token della
+# GitHub App (lockfile-refresh.yml, security-autofix.yml): solo lockfile e digest.
+DEPS_AUTHORS=("dependabot[bot]" "comune-montesilvano-bot[bot]")
+is_deps() { local a; for a in "${DEPS_AUTHORS[@]}"; do [[ "$1" == "$a" ]] && return 0; done; return 1; }
 while read -r sha author; do
   touches_image "$sha" || continue
-  if [[ "$author" == "dependabot[bot]" ]]; then
+  if is_deps "$author"; then
     if ((human == 0)); then target=$sha; else pending=$((pending + 1)); fi
   else
     human=$((human + 1))
